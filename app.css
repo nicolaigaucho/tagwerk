@@ -518,3 +518,35 @@ nav.tabs button[aria-current="page"]{color:var(--c)}
 .gday.gtoday{border-color:var(--train);border-width:2px}
 .gday.gout,.gday.gfut{opacity:.4}
 @media (max-width:480px){.gcal{gap:4px}.gday{min-height:58px;padding:4px 3px;border-radius:9px}.gchip{font-size:10px;padding:1px 4px}.gnum{font-size:10px}}
+
+/* ===== Ruhig und klar: keine Verläufe, kein Leuchten, matte Flächen ===== */
+:root{--bg:#0f1115;--fg:#eef0f3;--muted:#9aa1ac;--line:rgba(255,255,255,.07);--soft:#22262d;--raise:#171a1f;--raise2:#1f2329;--cardline:rgba(255,255,255,.06);--shadow:none;
+--today:#4c8dff;--train:#4c8dff;--shop:#3ecf8e;--home:#8b9cff;--food:#2fc4b2;--car:#9aa1ac;--danger:#ff6b6b;--onacc:#fff;--g-run:#4c8dff;--g-str:#a78bfa;--g-oth:#2fc4b2}
+html,body{background:#0f1115}
+body{background:#0f1115}
+h1{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--fg);font-weight:700;letter-spacing:-.03em}
+.eyebrow{color:var(--muted)}
+h2{color:var(--muted);font-weight:600}
+.card,.empty,.stat,.addbar{background:var(--raise);border:1px solid var(--cardline);border-radius:16px;box-shadow:none;transition:none}
+.card:hover{border-color:var(--cardline)}
+.card .stat{background:var(--raise2);border-radius:12px}
+.seg{background:var(--raise);border:1px solid var(--cardline)}
+.seg button{transition:background .2s,color .2s}
+.seg button[aria-pressed="true"]{background:var(--soft);color:var(--fg);box-shadow:none}
+.fab{background:var(--today);color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.4)}
+nav.tabs .in{background:rgba(15,17,21,.94);border-top:1px solid var(--line)}
+.sheet{background:#15181d}
+.toast{background:#22262d}
+.gday{background:var(--raise2);border-color:transparent}
+.gday.g-run{background:color-mix(in srgb,var(--g-run) 16%,var(--raise2))}
+.gday.g-str{background:color-mix(in srgb,var(--g-str) 16%,var(--raise2))}
+.gday.g-oth{background:color-mix(in srgb,var(--g-oth) 16%,var(--raise2))}
+.gday.g-run.g-str{background:color-mix(in srgb,var(--g-run) 10%,color-mix(in srgb,var(--g-str) 10%,var(--raise2)))}
+button.gday:hover{border-color:rgba(255,255,255,.25);box-shadow:none}
+.gchip{color:#fff}
+.gbbar i{background:var(--today)}
+.gtip{background:#22262d;border-color:var(--line);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.item.gp-today{background:color-mix(in srgb,var(--train) 8%,var(--raise));box-shadow:none}
+.item.gp-today::before,.item.gp-today .daylabel{color:#fff}
+.review{background:var(--raise)}
+.ghero h2{font-weight:700}
