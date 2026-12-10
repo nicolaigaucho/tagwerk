@@ -45,6 +45,7 @@ const TABS = [
   {id:'heute', label:'Heute', c:'--today'}, {id:'shop', label:'Einkauf', c:'--shop'}, {id:'train', label:'Fitness', c:'--train'},
   {id:'home', label:'Haushalt', c:'--home'}, {id:'food', label:'Essen', c:'--food'}, {id:'car', label:'Auto', c:'--car'}
 ].filter(t => CAR_ON || t.id !== 'car');
+const greet = () => { const h = new Date().getHours(); return h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend'; };
 const TITLES = {heute:'Heute', shop:'Einkaufsliste', train:'Fitness', home:'Haushalt', food:'Essen', car:'Fahrtenbuch'};
 const OLD_TRAIN = [['plan','Wochenplan'],['kraft','Kraft'],['lauf','Läufe'],['analyse','Analyse']];
 const FIT_TRAIN = [['ueber','Überblick'],['schlaf','Schlaf'],['erholung','Erholung'],['training','Training'],['plan','Plan'],['aktiv','Aktivitäten']];
@@ -292,7 +293,7 @@ function draw() {
   if (setup) { $('#app').innerHTML = vSetup(); return; }
   $('#app').innerHTML = `
     <header class="top">
-      <div><div class="eyebrow"><i></i>${esc(fDateLong(today()))}</div><h1>${TITLES[S.tab]}</h1></div>
+      <div><div class="eyebrow"><i></i>${esc(fDateLong(today()))}</div><h1>${S.tab === 'heute' ? greet() : TITLES[S.tab]}</h1></div>
       <button class="iconbtn" data-act="settings" aria-label="Einstellungen">${ICON.gear}</button>
     </header>
     ${statusNote()}${sub}${views[S.tab]()}
@@ -537,7 +538,7 @@ document.addEventListener('pointerout', e => { const c = e.target.closest?.('[da
 const GSTUFE = {PRIME:'optimal', HIGH:'hoch', MODERATE:'mittel', LOW:'niedrig', POOR:'gering'};
 const GSTAT = {PRODUCTIVE:'Produktiv', MAINTAINING:'Erhaltend', RECOVERY:'Erholung', UNPRODUCTIVE:'Unproduktiv', DETRAINING:'Leistungsabbau', PEAKING:'Höchstform', OVERREACHING:'Überlastung', STRAINED:'Angespannt', NO_STATUS:'Kein Status'};
 const GHRV = {BALANCED:'ausgeglichen', UNBALANCED:'unausgeglichen', LOW:'niedrig', POOR:'schwach', NONE:'wird kalibriert'};
-const GC = {c0:'#4c8dff', c1:'#a78bfa', c2:'#2fc4b2', c3:'#f0879f', ok:'#3ecf8e', warn:'#f5b94a', bad:'#ff6b6b', mute:'#5b616b'};
+const GC = {c0:'#86cbd9', c1:'#b9a8f0', c2:'#8fd4b4', c3:'#f2a7b8', ok:'#8fd4b4', warn:'#f2c98a', bad:'#f28b82', mute:'#5d6470'};
 const byD = (a, b) => String(a.datum).localeCompare(String(b.datum));
 const arrOf = a => Array.isArray(a) ? a : (a ? [a] : []);
 const gNum = v => v == null || v === '' || !isFinite(+v) ? null : +v;
@@ -640,7 +641,7 @@ function gChart(o) {
         const p = gPath(sg.map(q => [q[0], q[1]]));
         if (ly.area && sg.length > 1) g += `<path d="${p}L${sg[sg.length - 1][0].toFixed(1)},${(H - B).toFixed(1)}L${sg[0][0].toFixed(1)},${(H - B).toFixed(1)}Z" fill="url(#gg${gGrad})"/>`;
         g += `<path d="${p}" fill="none" stroke="${ly.color}" stroke-width="${ly.width || 2.2}" stroke-linecap="round" stroke-linejoin="round" ${ly.dash ? `stroke-dasharray="${ly.dash}"` : ''} opacity="${ly.op || 1}"/>`;
-        if (ly.dots) sg.forEach(q => { if (typeof ly.dots === 'function' && !ly.dots(q[2])) return; g += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${ly.r || 3}" fill="${ly.dotColor ? ly.dotColor(q[2]) : ly.color}" stroke="#171a1f" stroke-width="1.2"/>`; });
+        if (ly.dots) sg.forEach(q => { if (typeof ly.dots === 'function' && !ly.dots(q[2])) return; g += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${ly.r || 3}" fill="${ly.dotColor ? ly.dotColor(q[2]) : ly.color}" stroke="#0e1218" stroke-width="1.2"/>`; });
       });
     }
   });
@@ -663,7 +664,7 @@ function gGauge(v) {
   const W = 240, r = 92, cxp = 120, cyp = 108, max = 2, a = x => Math.PI * (1 - Math.min(max, Math.max(0, x)) / max);
   const arc = (x0, x1, c) => { const p0 = [cxp + r * Math.cos(a(x0)), cyp - r * Math.sin(a(x0))], p1 = [cxp + r * Math.cos(a(x1)), cyp - r * Math.sin(a(x1))]; return `<path d="M${p0[0].toFixed(1)},${p0[1].toFixed(1)}A${r},${r} 0 0 1 ${p1[0].toFixed(1)},${p1[1].toFixed(1)}" stroke="${c}" stroke-width="14" fill="none" stroke-linecap="round"/>`; };
   const na = a(v), nx = cxp + (r - 20) * Math.cos(na), ny = cyp - (r - 20) * Math.sin(na);
-  return `<svg class="gsvg" viewBox="0 0 ${W} 128" style="max-width:300px;margin:0 auto" role="img" aria-label="Tacho: Belastungsverhältnis ${esc(fmt(v, 1))}">${arc(0.02, 0.78, '#4c8dff')}${arc(0.82, 1.48, '#3ecf8e')}${arc(1.52, 1.98, '#ff6b6b')}<line x1="${cxp}" y1="${cyp}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#f1f5f9" stroke-width="3" stroke-linecap="round"/><circle cx="${cxp}" cy="${cyp}" r="6" fill="#f1f5f9"/><text x="${cxp - r}" y="${cyp + 18}" text-anchor="middle" class="gax">0</text><text x="${cxp}" y="${cyp - r - 12}" text-anchor="middle" class="gax">1,0</text><text x="${cxp + r}" y="${cyp + 18}" text-anchor="middle" class="gax">2,0</text></svg>`;
+  return `<svg class="gsvg" viewBox="0 0 ${W} 128" style="max-width:300px;margin:0 auto" role="img" aria-label="Tacho: Belastungsverhältnis ${esc(fmt(v, 1))}">${arc(0.02, 0.78, '#86cbd9')}${arc(0.82, 1.48, '#8fd4b4')}${arc(1.52, 1.98, '#f28b82')}<line x1="${cxp}" y1="${cyp}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#f1f5f9" stroke-width="3" stroke-linecap="round"/><circle cx="${cxp}" cy="${cyp}" r="6" fill="#f1f5f9"/><text x="${cxp - r}" y="${cyp + 18}" text-anchor="middle" class="gax">0</text><text x="${cxp}" y="${cyp - r - 12}" text-anchor="middle" class="gax">1,0</text><text x="${cxp + r}" y="${cyp + 18}" text-anchor="middle" class="gax">2,0</text></svg>`;
 }
 const gCard = (title, note, body, wide) => `<section class="card${wide ? ' gwide' : ''}"><div class="card-h"><h2>${title}</h2></div>${note ? `<p class="gsub">${note}</p>` : ''}${body}</section>`;
 const gHM = ms => { if (!ms) return null; const d = new Date(+ms); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
