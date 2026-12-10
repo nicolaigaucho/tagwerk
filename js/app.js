@@ -40,10 +40,11 @@ const ICON = {
   gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>'
 };
+const CAR_ON = false; // Auto-Reiter vorerst ausgeblendet (Daten bleiben gespeichert)
 const TABS = [
   {id:'heute', label:'Heute', c:'--today'}, {id:'shop', label:'Einkauf', c:'--shop'}, {id:'train', label:'Fitness', c:'--train'},
   {id:'home', label:'Haushalt', c:'--home'}, {id:'food', label:'Essen', c:'--food'}, {id:'car', label:'Auto', c:'--car'}
-];
+].filter(t => CAR_ON || t.id !== 'car');
 const TITLES = {heute:'Heute', shop:'Einkaufsliste', train:'Fitness', home:'Haushalt', food:'Essen', car:'Fahrtenbuch'};
 const OLD_TRAIN = [['plan','Wochenplan'],['kraft','Kraft'],['lauf','Läufe'],['analyse','Analyse']];
 const FIT_TRAIN = [['ueber','Überblick'],['schlaf','Schlaf'],['erholung','Erholung'],['training','Training'],['plan','Plan'],['aktiv','Aktivitäten']];
@@ -368,7 +369,7 @@ function vToday() {
     car: card('car', 'Auto · ' + new Date().toLocaleDateString('de-DE',{month:'long'}), `<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><div class="k">Gefahren</div><div class="v">${fmt(kmMonth)} <small>km</small></div></div><div class="stat"><div class="k">Tankkosten</div><div class="v">${fmt(costMonth,2)} <small>€</small></div></div></div><div class="row-actions" style="margin-top:10px"><button class="btn sm ghost" data-act="trip-new">Fahrt eintragen</button><button class="btn sm ghost" data-act="fuel-new">Tanken</button></div>`, 'car')
   };
   const woCard = S.workout ? `<section class="card"><div class="hero"><span class="ti" style="--m:var(--train)">${ICON.train}</span><div style="flex:1;min-width:0"><div class="t" style="font-weight:600">${esc(S.workout.title.replace(/ · .*/, ''))} läuft</div><div class="muted small">${sum(S.workout.ex, workSets)} Sätze · <span data-tick="start">${clock(Date.now() - S.workout.startedAt)}</span></div></div><button class="btn sm acc" style="--accent:var(--train)" data-act="wo-resume">Fortsetzen</button></div></section>` : '';
-  return `<div class="stack">${woCard}${rw ? vReview(rw) : ''}${weighDue() ? weighCard() : ''}${order.map(k => cards[k]).join('')}</div>`;
+  return `<div class="stack">${woCard}${rw ? vReview(rw) : ''}${weighDue() ? weighCard() : ''}${order.filter(k => CAR_ON || k !== 'car').map(k => cards[k]).join('')}</div>`;
 }
 function reviewWeek() {
   const t = today(), d = new Date().getDay();
@@ -1917,7 +1918,7 @@ function garminCard() {
 
 /* ---------- Plus-Knopf: Schnellmenü ---------- */
 function shQuick() {
-  const t = today(), df = dishFor(t), km = rotation()[nextRunIdx()], routes = lastOdo() ? topRoutes() : [];
+  const t = today(), df = dishFor(t), km = rotation()[nextRunIdx()], routes = CAR_ON && lastOdo() ? topRoutes() : [];
   const ran = S.runs.some(r => r.date === t), lifted = S.lifts.some(l => l.date === t), ate = df && S.day.entries.some(e => e.dish === df.dish.id);
   const tile = (act, v, icon, mod, label, sub, done) => `<button type="button" class="qtile ${done ? 'is-done' : ''}" data-act="${act}" ${v != null ? `data-v="${esc(v)}"` : ''}><span class="ti" style="--m:var(--${mod})">${ICON[icon]}</span><b>${label}</b><small>${done ? 'heute erledigt' : sub}</small></button>`;
   const sug = shopSuggest(S.shop.map(i => i.name)).slice(0, 12);
@@ -1927,8 +1928,7 @@ function shQuick() {
       ${tile('q-run', km, 'train', 'train', `${fmt(km)} km`, 'Lauf erledigt', ran)}
       ${tile('q-lift', null, 'train', 'train', 'Kraft', 'Plan geschafft', lifted)}
       ${df ? tile('q-eat', null, 'food', 'food', 'Gegessen', esc(df.dish.name), ate) : ''}
-      ${tile('q-trip', null, 'car', 'car', 'Fahrt', 'Strecke wählen')}
-      ${tile('q-fuel', null, 'fuel', 'car', 'Tanken', 'Liter und Preis')}
+      ${CAR_ON ? tile('q-trip', null, 'car', 'car', 'Fahrt', 'Strecke wählen') + tile('q-fuel', null, 'fuel', 'car', 'Tanken', 'Liter und Preis') : ''}
       ${tile('photo', null, 'food', 'food', 'Foto', 'Essen erkennen')}
       ${tile('q-weight', null, 'scale', 'train', 'Gewicht', lastWeight() ? `zuletzt ${fmt(lastWeight().kg, 1)} kg` : 'eintragen')}
       ${tile('q-shop', null, 'shop', 'shop', 'Einkauf', `${S.shop.filter(i => !i.done).length} offen`)}

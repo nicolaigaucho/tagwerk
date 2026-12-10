@@ -550,3 +550,6 @@ button.gday:hover{border-color:rgba(255,255,255,.25);box-shadow:none}
 .item.gp-today::before,.item.gp-today .daylabel{color:#fff}
 .review{background:var(--raise)}
 .ghero h2{font-weight:700}
+
+/* Auto-Reiter ausgeblendet: 5 Reiter */
+nav.tabs .in{grid-template-columns:repeat(5,1fr)}
