@@ -41,12 +41,14 @@ const ICON = {
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>'
 };
 const TABS = [
-  {id:'heute', label:'Heute', c:'--today'}, {id:'shop', label:'Einkauf', c:'--shop'}, {id:'train', label:'Training', c:'--train'},
+  {id:'heute', label:'Heute', c:'--today'}, {id:'shop', label:'Einkauf', c:'--shop'}, {id:'train', label:'Fitness', c:'--train'},
   {id:'home', label:'Haushalt', c:'--home'}, {id:'food', label:'Essen', c:'--food'}, {id:'car', label:'Auto', c:'--car'}
 ];
-const TITLES = {heute:'Heute', shop:'Einkaufsliste', train:'Training', home:'Haushalt', food:'Essen', car:'Fahrtenbuch'};
+const TITLES = {heute:'Heute', shop:'Einkaufsliste', train:'Fitness', home:'Haushalt', food:'Essen', car:'Fahrtenbuch'};
+const OLD_TRAIN = [['plan','Wochenplan'],['kraft','Kraft'],['lauf','Läufe'],['analyse','Analyse']];
+const FIT_TRAIN = [['ueber','Überblick'],['schlaf','Schlaf'],['erholung','Erholung'],['training','Training'],['plan','Plan'],['aktiv','Aktivitäten']];
 const SUBS = {
-  train:[['plan','Wochenplan'],['kraft','Kraft'],['lauf','Läufe'],['analyse','Analyse']],
+  get train() { return (window.TW?.isMain?.() ?? true) ? FIT_TRAIN : OLD_TRAIN; },
   home:[['putz','Putzplan'],['waesche','Wäsche']],
   food:[['tag','Ernährung'],['koch','Kochplan']],
   shop:[['liste','Einkaufen'],['vorrat','Zuhause']],
@@ -62,7 +64,7 @@ const PURPOSES = ['Arbeit','Einkauf','Sport','Freizeit','Besuch','Urlaub','Sonst
 /* ---------- state ---------- */
 const S = {
   tab: store.get('tab', 'heute'),
-  sub: Object.assign({train:'plan', home:'putz', food:'tag', car:'fahrten', shop:'liste'}, store.get('sub', {})),
+  sub: Object.assign({train:'ueber', home:'putz', food:'tag', car:'fahrten', shop:'liste'}, store.get('sub', {})),
   daysRecent:{}, weekreview:{},
   shop:[], lifts:[], runs:[], weights:[], aimeals:[], workout:null, wDraft:null, garminsync:{}, aiusage:{}, hasSettings:false, ob:null, gState:'idle', gErr:'', anaEx: store.get('anaEx', ''), chores:[], foods:[], trips:[], fuel:[], pantry:[], recipes:[], dishes:[], meals:{},
   settings:{...DEF_SET}, plan:{}, shopstats:{counts:{}}, autoshop:{}, gotAutoshop:false,
@@ -72,7 +74,7 @@ const S = {
   status:'loading', got:new Set()
 };
 if (!TABS.some(t => t.id === S.tab)) S.tab = 'heute';
-for (const [m, list] of Object.entries(SUBS)) if (!list.some(([k]) => k === S.sub[m])) S.sub[m] = list[0][0];
+for (const m of Object.keys(SUBS)) { const list = m === 'train' ? [...FIT_TRAIN, ...OLD_TRAIN] : SUBS[m]; if (!list.some(([k]) => k === S.sub[m])) S.sub[m] = list[0][0]; }
 
 let db = null, base = null, downloads = null, sampleFn = null, rCtl = null, unsubDay = null;
 const col = n => db.doc(`${base}/${n}`).collection('items');
@@ -134,6 +136,7 @@ async function boot() {
   one('autoshop').onSnapshot(s => { S.autoshop = s.exists ? {...s.data()} : {}; S.gotAutoshop = true; scheduleSync(); render(); }, onErr);
   col('days').where('date', '>=', addDays(today(), -14)).onSnapshot(s => { const m = {}; s.docs.forEach(x => m[x.id] = x.data()); S.daysRecent = m; render(); }, onErr);
   one('garminsync').onSnapshot(s => { S.garminsync = s.exists ? {...s.data()} : {}; render(); }, onErr);
+  one('garmindash').onSnapshot(s => { S.gdash = s.exists ? s.data() : null; S.gdashLoaded = true; render(); }, onErr);
   one('workout').onSnapshot(s => { const w = s.exists ? s.data() : null; if (JSON.stringify(w) !== JSON.stringify(S.workout)) { S.workout = w && arr(w.ex).length ? JSON.parse(JSON.stringify(w)) : null; woTicker(); render(); } }, onErr);
   one('weekreview').onSnapshot(s => { S.weekreview = s.exists ? {...s.data()} : {}; render(); }, onErr);
   one('shopstats').onSnapshot(s => { S.shopstats = s.exists ? {counts:{...(s.data().counts || {})}} : {counts:{}}; got('shopstats'); }, onErr);
@@ -281,7 +284,7 @@ function draw() {
   document.body.dataset.mod = S.tab;
   const a = document.activeElement, keep = a && a.id && $('#app').contains(a) ? {id:a.id, v:a.value, s:a.selectionStart} : null;
   $('#tabs').innerHTML = TABS.map(t => `<button data-act="tab" data-v="${t.id}" style="--c:var(${t.c})" ${t.id === S.tab ? 'aria-current="page"' : ''}>${ICON[t.id]}<span>${t.label}</span></button>`).join('');
-  const sub = SUBS[S.tab] ? `<div class="seg ${SUBS[S.tab].length > 3 ? 'four' : ''}" role="tablist">${SUBS[S.tab].map(([k,l]) => `<button role="tab" data-act="sub" data-v="${k}" aria-pressed="${S.sub[S.tab] === k}">${l}</button>`).join('')}</div>` : '';
+  const sub = SUBS[S.tab] ? `<div class="seg ${SUBS[S.tab].length > 4 ? 'scroll' : SUBS[S.tab].length > 3 ? 'four' : ''}" role="tablist">${SUBS[S.tab].map(([k,l]) => `<button role="tab" data-act="sub" data-v="${k}" aria-pressed="${S.sub[S.tab] === k}">${l}</button>`).join('')}</div>` : '';
   const views = {heute:vToday, shop:vShop, train:vTrain, home:vHome, food:vFood, car:vCar};
   const setup = S.ob || needsSetup();
   $('#tabs').parentElement.style.display = setup ? 'none' : '';
@@ -293,6 +296,8 @@ function draw() {
     </header>
     ${statusNote()}${sub}${views[S.tab]()}
     <button class="fab" data-act="quick" aria-label="Schnell eintragen">+</button>`;
+  const segOn = $('#app').querySelector('.seg.scroll [aria-pressed="true"]');
+  if (segOn) { const sg = segOn.parentElement; sg.scrollLeft = segOn.offsetLeft - (sg.clientWidth - segOn.offsetWidth) / 2; }
   if (S.workout) woTicker();
   garminAuto();
   syncWake();
@@ -332,7 +337,9 @@ function vToday() {
   const costMonth = sum(S.fuel.filter(x => inMonth(x.date)), x => x.cost);
   const eatenDish = df && S.day.entries.some(e => e.dish === df.dish.id);
 
-  const trainBody = p.type || p.text
+  const gp = isMain() ? gPlanToday() : null;
+  if (gp) gPrep();
+  const trainBody = gp ? gTodayBody(gp) : p.type || p.text
     ? `<div class="item" style="padding-top:0"><div class="main"><div class="t" style="font-size:18px">${esc(planTitle(wd, p, rp))}</div><div class="s">${p.type === 'lauf' ? 'Rotation '+rotation().join(' · ')+' km' : PLAN_TYPES[p.type] || ''}</div></div>${trained ? '<span class="pill solid">erledigt</span>' : p.type === 'ruhe' ? '<span class="pill">Ruhetag</span>' : ''}</div>${!trained && p.type === 'lauf' ? `<div class="row-actions"><button class="btn sm acc" style="--accent:var(--train);flex:1" data-act="run-quick" data-v="${rotation()[nextRunIdx()]}">✓ ${fmt(rotation()[nextRunIdx()])} km gelaufen</button><button class="btn sm ghost" style="--accent:var(--train)" data-act="run-new">Details</button></div>` : !trained && p.type === 'kraft' ? `<div class="row-actions"><button class="btn sm acc" style="--accent:var(--train);flex:1" data-act="wo-start" data-v="${esc(p.text || '')}">▶ Training starten</button><button class="btn sm ghost" style="--accent:var(--train)" data-act="lift-quick">✓ Geschafft</button></div>` : ''}`
     : `<p class="muted small" style="margin:0">Für heute ist nichts geplant.</p>`;
   const homeBody = due.length
@@ -405,8 +412,414 @@ function vShop() {
 }
 
 /* --- Training --- */
+/* ---------- Garmin: Training ---------- */
+const GPLAN = [
+  ['2026-12-07','kraft','Kraft · Ganzkörper 45 min','Kniebeuge, Kreuzheben, Rudern, Liegestütz, Rumpf. 3 Sätze à 8 bis 10.'],
+  ['2026-12-08','lauf','Intervalle · 6 × 400 m','2 km einlaufen, 6 × 400 m in 1:42 bis 1:46, je 200 m Trabpause, 1,5 km auslaufen. Ca. 6,5 km.'],
+  ['2026-12-09','ruhe','Ruhetag','Spazieren oder 15 min Mobility.'],
+  ['2026-12-10','lauf','Locker · 6 km','Komplett in Zone 2. Lieber langsamer, auch wenn es sich zu leicht anfühlt.'],
+  ['2026-12-11','kraft','Kraft · Beine und Rumpf 40 min','Ausfallschritte, Step-ups, Wadenheben, Hüftheben, Seitstütz.'],
+  ['2026-12-12','ruhe','Ruhetag',''],
+  ['2026-12-13','lauf','Langer Lauf · 9 km','Zone 2, ruhig und gleichmäßig.'],
+  ['2026-12-14','kraft','Kraft · Ganzkörper 45 min','Wie letzte Woche, Gewicht leicht steigern.'],
+  ['2026-12-15','lauf','Tempo · 3 × 8 min','2 km einlaufen, 3 × 8 min im Tempobereich (Zone 4), je 2 min Trab, 1,5 km auslaufen. Ca. 8 km.'],
+  ['2026-12-16','ruhe','Ruhetag','Spazieren oder Mobility.'],
+  ['2026-12-17','lauf','Locker · 7 km + Steigerungen','Zone 2, am Ende 4 × 20 s locker schneller werden.'],
+  ['2026-12-18','kraft','Kraft · Beine und Rumpf 40 min','Wie letzte Woche, eine Wiederholung mehr.'],
+  ['2026-12-19','ruhe','Ruhetag',''],
+  ['2026-12-20','lauf','Langer Lauf · 11 km','Zone 2. Die letzten 2 km dürfen etwas flotter sein.'],
+  ['2026-12-21','kraft','Kraft · Ganzkörper 30 min','Leichter als sonst, 2 Sätze.'],
+  ['2026-12-22','lauf','Fahrtspiel · 6 km','Locker laufen, darin 6 × 1 min zügig nach Gefühl, je 1 min locker.'],
+  ['2026-12-23','ruhe','Ruhetag',''],
+  ['2026-12-24','lauf','Locker · 5 km','Heiligabend-Runde, ganz entspannt in Zone 2.'],
+  ['2026-12-25','ruhe','Ruhetag','Weihnachten genießen.'],
+  ['2026-12-26','ruhe','Ruhetag','Gern ein langer Spaziergang.'],
+  ['2026-12-27','lauf','Langer Lauf · 8 km','Zone 2, locker.'],
+  ['2026-12-28','kraft','Kraft · Ganzkörper 45 min','Zurück auf 3 Sätze.'],
+  ['2026-12-29','lauf','Intervalle · 5 × 1000 m','2 km einlaufen, 5 × 1 km in 4:15 bis 4:20 min/km, je 2 min Trab, 1,5 km auslaufen. Ca. 9 km.'],
+  ['2026-12-30','ruhe','Ruhetag',''],
+  ['2026-12-31','lauf','Locker · 6 km','Silvesterlauf in Zone 2.'],
+  ['2027-01-01','kraft','Kraft · Rumpf 30 min','Leicht, nur Rumpf und Mobility.'],
+  ['2027-01-02','ruhe','Ruhetag','Frisch werden für den Test.'],
+  ['2027-01-03','lauf','5-km-Test','2 km einlaufen, 5 km so schnell wie gleichmäßig möglich, 1,5 km auslaufen. Ziel: schneller als deine Garmin-Prognose (zuletzt 21:26).']
+];
+const GWEEKS = [['Woche 1 · 07. bis 13.12.','Aufbau · ca. 22 km'],['Woche 2 · 14. bis 20.12.','Aufbau · ca. 26 km'],['Woche 3 · 21. bis 27.12.','Entlastung · ca. 19 km'],['Woche 4 · 28.12. bis 03.01.','Leistung · ca. 24 km']];
+const G = {status:'loading', acts:[], at:0, d:{}, tips:{}};
+let gTipEl = null;
+const gKind = t => /running/.test(t) ? 'run' : /strength/.test(t) ? 'str' : 'oth';
+const G_ART = {running:'Laufen', treadmill_running:'Laufband', trail_running:'Trail', strength_training:'Krafttraining', indoor_cycling:'Indoor-Rad', cycling:'Radfahren', walking:'Gehen', hiking:'Wandern', lap_swimming:'Schwimmen'};
+const gArt = t => G_ART[t] || String(t || 'Aktivität').replace(/_/g, ' ');
+const gByDay = () => { const m = {}; G.acts.forEach(a => (m[a.date] ||= []).push(a)); Object.values(m).forEach(l => l.sort((a, b) => a.time.localeCompare(b.time))); return m; };
+const gDur = s => { const m = Math.round((s || 0) / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+const gLine = a => [gDur(a.sec), a.km ? fmt(a.km, 1) + ' km' : '', a.km && a.sec ? pace(a.sec, a.km) + ' min/km' : '', a.hr ? 'Ø ' + a.hr + ' bpm' : ''].filter(Boolean).join(' · ');
+function gStatus(p, by) {
+  const t = today(), acts = by[p[0]] || [];
+  if (p[1] === 'ruhe') return {k:'ruhe', l: p[0] === t ? 'Ruhetag' : ''};
+  const done = acts.some(a => gKind(a.type) === (p[1] === 'lauf' ? 'run' : 'str'));
+  if (done) return {k:'done', l:'erledigt'};
+  if (G.status !== 'ok') return {k:'', l:''};
+  if (p[0] === t) return {k:'now', l:'noch offen'};
+  if (p[0] < t) return {k:'miss', l:'ausgelassen'};
+  return {k:'', l:'geplant'};
+}
+const gPlanToday = () => GPLAN.find(p => p[0] === today()) || null;
+function gTodayBody(p) {
+  const s = gStatus(p, gByDay());
+  const pill = s.k === 'done' ? '<span class="pill solid">erledigt</span>' : s.k === 'ruhe' ? '<span class="pill">Ruhetag</span>' : s.k === 'now' ? '<span class="pill acc">noch offen</span>' : '';
+  return `<div class="item" style="padding-top:0;border:0"><div class="main"><div class="t" style="font-size:18px">${esc(p[2])}</div>${p[3] ? `<div class="s">${esc(p[3])}</div>` : ''}</div>${pill}</div>`;
+}
+function gDayHtml(d) {
+  return (gByDay()[d] || []).map(a => `<div class="gsum"><span class="gdot ${gKind(a.type)}"></span><div style="min-width:0"><div class="t">${esc(gArt(a.type))} · ${esc(a.name)}</div><div class="s">${esc(a.time)} Uhr · ${esc(gLine(a))}${a.kcal ? ' · ' + fmt(a.kcal) + ' kcal' : ''}</div></div></div>`).join('');
+}
+function gStats() {
+  if (G.status !== 'ok') return '';
+  const t = today(), ws = mondayOf(t), wk = G.acts.filter(a => a.date >= ws && a.date <= t);
+  const km = sum(wk.filter(a => gKind(a.type) === 'run'), a => a.km);
+  const by = gByDay(), due = GPLAN.filter(p => p[0] >= ws && p[0] <= t && p[1] !== 'ruhe'), done = due.filter(p => gStatus(p, by).k === 'done').length;
+  return `<div class="stats">
+    <div class="stat"><div class="k">Einheiten · Woche</div><div class="v">${wk.length}</div></div>
+    <div class="stat"><div class="k">Gelaufen · Woche</div><div class="v">${fmt(km, 1)} <small>km</small></div></div>
+    <div class="stat"><div class="k">Plan diese Woche</div><div class="v">${done} <small>von ${due.length}</small></div></div>
+    <div class="stat"><div class="k">Einheiten · 4 Wochen</div><div class="v">${G.acts.filter(a => a.date >= addDays(t, -27)).length}</div></div></div>`;
+}
+function gCalView() {
+  if (G.status !== 'ok') return '';
+  const t = today(), first = addDays(t, -27), start = mondayOf(first), stop = addDays(mondayOf(t), 6), by = gByDay();
+  let cells = '';
+  for (let d = start; d <= stop; d = addDays(d, 1)) {
+    const acts = by[d] || [], kinds = [...new Set(acts.map(a => gKind(a.type)))];
+    const cls = ['gday', d === t ? 'gtoday' : '', d > t ? 'gfut' : '', d < first ? 'gout' : '', ...kinds.map(k => 'g-' + k)].filter(Boolean).join(' ');
+    const dt = parseISO(d), lab = dt.getDate() + '.' + (dt.getDate() === 1 || d === start ? (dt.getMonth() + 1) + '.' : '');
+    const chips = acts.map(a => `<span class="gchip ${gKind(a.type)}">${a.km ? fmt(a.km, 0) + ' km' : gKind(a.type) === 'str' ? 'Kraft' : esc(gArt(a.type))}</span>`).join('');
+    cells += acts.length
+      ? `<button type="button" class="${cls}" data-act="g-day" data-v="${d}" data-gday="${d}" aria-label="${esc(fDateLong(d))}, ${acts.length} ${acts.length > 1 ? 'Einheiten' : 'Einheit'}"><span class="gnum">${lab}</span>${chips}</button>`
+      : `<div class="${cls}"><span class="gnum">${lab}</span></div>`;
+  }
+  return `<section class="card"><div class="card-h"><h2>Trainingskalender · 4 Wochen</h2></div>
+    <div class="glegend"><span><i class="gdot run"></i>Laufen</span><span><i class="gdot str"></i>Kraft</span><span><i class="gdot oth"></i>Sonstiges</span></div>
+    <div class="gcal"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>${cells}</div>
+    <p class="muted small" style="margin:10px 0 0">Fahre über einen Trainingstag oder tippe ihn an, dann siehst du die Zusammenfassung.</p></section>`;
+}
+function gPlanView() {
+  const t = today(), by = gByDay(), end = GPLAN[GPLAN.length - 1][0];
+  const intro = `<section class="card"><div class="card-h"><h2>Ziel: 10 km schneller</h2></div><p class="small" style="margin:0">4 Wochen nach der Faustregel <b>80 % locker, 20 % hart</b>. Locker heißt Zone 2 (116 bis 135 bpm), Tempo heißt Zone 4 (155 bis 174 bpm). Erledigte Einheiten hakt Tagwerk automatisch ab, sobald sie in Garmin stehen.</p>${t > end ? '<p class="note" style="margin:10px 0 0">Dieser Plan ist abgeschlossen. Sag Claude Bescheid, dann kommt der nächste Block.</p>' : ''}</section>`;
+  return intro + GWEEKS.map((w, i) => `<section class="card"><div class="card-h"><h2>${esc(w[0])}</h2><span class="pill">${esc(w[1])}</span></div><div class="list">${GPLAN.slice(i * 7, i * 7 + 7).map(p => {
+    const s = gStatus(p, by), pc = s.k === 'done' ? 'solid' : s.k === 'now' ? 'acc' : '';
+    return `<div class="item gp gp-${p[1]} ${p[0] === t ? 'gp-today' : ''}"><span class="daylabel">${WD[parseISO(p[0]).getDay()]}</span><div class="main"><div class="t">${esc(p[2])}</div><div class="s">${esc(fDate(p[0]))}${p[3] ? ' · ' + esc(p[3]) : ''}</div></div>${s.l ? `<span class="pill ${pc}">${s.l}</span>` : ''}</div>`;
+  }).join('')}</div></section>`).join('');
+}
+function gListView() {
+  if (G.status !== 'ok') return '';
+  if (!G.acts.length) return empty('Keine Einheiten', 'In den letzten Wochen steht nichts in Garmin.');
+  return `<section class="card"><div class="card-h"><h2>Aus Garmin · letzte Wochen</h2></div><div class="list">${G.acts.map(a => `<div class="item"><span class="gdot ${gKind(a.type)}" style="margin-top:0"></span><button class="main" data-act="g-day" data-v="${esc(a.date)}"><div class="t">${esc(a.name || gArt(a.type))}</div><div class="s">${esc(fDate(a.date))}, ${esc(a.time)} Uhr · ${esc(gLine(a))}</div></button><span class="muted">›</span></div>`).join('')}</div></section>`;
+}
+function gDaySheet(d) {
+  if (gTipEl) gTipEl.hidden = true;
+  const p = GPLAN.find(x => x[0] === d);
+  sheet(fDateLong(d), `<div class="stack" style="gap:12px">${gDayHtml(d) || '<p class="muted small" style="margin:0">An diesem Tag steht keine Einheit in Garmin.</p>'}${p ? `<p class="note" style="margin:0">Im Plan: <b>${esc(p[2])}</b></p>` : ''}</div>`, {mod:'train', submit:''});
+}
+document.addEventListener('pointerover', e => {
+  const c = e.target.closest?.('[data-gday]');
+  if (!c || e.pointerType !== 'mouse') return;
+  if (!gTipEl) { gTipEl = document.createElement('div'); gTipEl.className = 'gtip'; gTipEl.setAttribute('role', 'tooltip'); document.body.appendChild(gTipEl); }
+  gTipEl.innerHTML = `<b>${esc(fDateLong(c.dataset.gday))}</b>${gDayHtml(c.dataset.gday)}`;
+  gTipEl.hidden = false;
+  const r = c.getBoundingClientRect(), w = gTipEl.offsetWidth, h = gTipEl.offsetHeight;
+  const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+  let y = r.top - h - 8; if (y < 8) y = r.bottom + 8;
+  gTipEl.style.left = x + 'px'; gTipEl.style.top = y + 'px';
+});
+document.addEventListener('pointerout', e => { const c = e.target.closest?.('[data-gday]'); if (c && gTipEl && !c.contains(e.relatedTarget)) gTipEl.hidden = true; });
+
+
+/* ---------- Garmin-Dashboard komplett ---------- */
+const GSTUFE = {PRIME:'optimal', HIGH:'hoch', MODERATE:'mittel', LOW:'niedrig', POOR:'gering'};
+const GSTAT = {PRODUCTIVE:'Produktiv', MAINTAINING:'Erhaltend', RECOVERY:'Erholung', UNPRODUCTIVE:'Unproduktiv', DETRAINING:'Leistungsabbau', PEAKING:'Höchstform', OVERREACHING:'Überlastung', STRAINED:'Angespannt', NO_STATUS:'Kein Status'};
+const GHRV = {BALANCED:'ausgeglichen', UNBALANCED:'unausgeglichen', LOW:'niedrig', POOR:'schwach', NONE:'wird kalibriert'};
+const GC = {c0:'#38bdf8', c1:'#c084fc', c2:'#2dd4bf', c3:'#f472b6', ok:'#4ade80', warn:'#fbbf24', bad:'#fb7185', mute:'#64748b'};
+const byD = (a, b) => String(a.datum).localeCompare(String(b.datum));
+const arrOf = a => Array.isArray(a) ? a : (a ? [a] : []);
+const gNum = v => v == null || v === '' || !isFinite(+v) ? null : +v;
+const gv = k => G.d[k]?.status === 'ok' ? G.d[k].v : null;
+function gBox(k, fn) {
+  const sl = G.d[k];
+  if (sl?.status === 'ok' && sl.v) return fn(sl.v);
+  if (!sl || sl.status === 'loading') return '<div class="gload"></div>';
+  return '<p class="muted small" style="margin:0">Konnte nicht aus Garmin geladen werden.</p>';
+}
+
+/* --- Tooltip --- */
+let gTipN = 0;
+function gTip(title, lines) { const k = 't' + (++gTipN); G.tips[k] = {title, lines}; return k; }
+function gTipBox() { if (!gTipEl) { gTipEl = document.createElement('div'); gTipEl.className = 'gtip'; gTipEl.setAttribute('role', 'tooltip'); document.body.appendChild(gTipEl); } return gTipEl; }
+function gShowTip(el, html) {
+  const tip = gTipBox(); tip.innerHTML = html; tip.hidden = false;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+  let y = r.top - h - 8; if (y < 8) y = r.bottom + 8;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+const gTipHtml = t => `<b>${esc(t.title)}</b>${t.lines.filter(Boolean).map(l => `<span>${esc(l)}</span>`).join('')}`;
+document.addEventListener('pointerover', e => { const c = e.target.closest?.('[data-tipk]'); if (!c || e.pointerType !== 'mouse') return; const t = G.tips[c.dataset.tipk]; if (t) gShowTip(c, gTipHtml(t)); });
+document.addEventListener('pointerout', e => { const c = e.target.closest?.('[data-tipk]'); if (c && gTipEl && !c.contains(e.relatedTarget)) gTipEl.hidden = true; });
+document.addEventListener('click', e => {
+  const c = e.target.closest?.('[data-tipk]');
+  if (c) { const t = G.tips[c.dataset.tipk]; if (t) { gShowTip(c, gTipHtml(t)); clearTimeout(G.tipT); G.tipT = setTimeout(() => { if (gTipEl) gTipEl.hidden = true; }, 3500); } }
+  else if (gTipEl && !e.target.closest?.('[data-gday]')) gTipEl.hidden = true;
+});
+
+/* --- Diagramme (SVG) --- */
+const gShort = d => { const x = parseISO(d); return x.getDate() + '.' + (x.getMonth() + 1) + '.'; };
+const gDay = d => parseISO(d).toLocaleDateString('de-DE', {weekday:'short', day:'numeric', month:'short'});
+function gNice(lo, hi, n = 4) {
+  if (!(hi > lo)) hi = lo + 1;
+  const st0 = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(st0)), r = st0 / mag, step = (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * mag;
+  return {lo: Math.floor(lo / step + 1e-9) * step, hi: Math.ceil(hi / step - 1e-9) * step, step};
+}
+function gPath(pts) {
+  const n = pts.length; if (!n) return ''; if (n === 1) return `M${pts[0][0]},${pts[0][1]}`;
+  const dx = [], s = [], m = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; s[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+  m[0] = s[0]; m[n - 1] = s[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = s[i - 1] * s[i] <= 0 ? 0 : 3 * (dx[i - 1] + dx[i]) / ((2 * dx[i] + dx[i - 1]) / s[i - 1] + (dx[i] + 2 * dx[i - 1]) / s[i]);
+  const f = v => v.toFixed(1);
+  let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3; d += `C${f(pts[i][0] + h)},${f(pts[i][1] + m[i] * h)} ${f(pts[i + 1][0] - h)},${f(pts[i + 1][1] - m[i + 1] * h)} ${f(pts[i + 1][0])},${f(pts[i + 1][1])}`; }
+  return d;
+}
+let gGrad = 0;
+function gChart(o) {
+  const rows = o.rows || [];
+  if (!rows.length) return '<p class="muted small" style="margin:0">Noch keine Daten.</p>';
+  const W = 340, H = o.h || 170, L = o.L || 34, R = o.R || 12, T = 12, B = 22, n = rows.length, bw = (W - L - R) / n;
+  const cx = i => L + bw * (i + .5);
+  let lo = o.yMin, hi = o.yMax;
+  if (lo == null || hi == null) {
+    const vals = [];
+    o.layers.forEach(ly => rows.forEach(r => {
+      if (ly.type === 'stack') vals.push(sum(ly.keys, k => num(r[k.key])));
+      else if (ly.type === 'range') vals.push(r[ly.a], r[ly.b]);
+      else { const v = r[ly.key]; if (v != null) vals.push(ly.neg ? -num(v) : num(v)); }
+    }));
+    (o.refs || []).forEach(rf => vals.push(rf.v));
+    const fv = vals.filter(v => v != null && isFinite(v)); if (!fv.length) return '<p class="muted small" style="margin:0">Noch keine Daten.</p>';
+    const a = Math.min(...fv), b = Math.max(...fv), pad = (b - a) * .12 || 1;
+    if (lo == null) lo = o.zero ? Math.min(0, a) : a - pad;
+    if (hi == null) hi = o.zero && b <= 0 ? 0 : b + pad;
+  }
+  const nice = gNice(lo, hi); if (o.yMin == null) lo = nice.lo; if (o.yMax == null) hi = nice.hi;
+  const y = v => o.invert ? T + (H - T - B) * (v - lo) / (hi - lo) : T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const yf = o.yFmt || (v => fmt(v));
+  let defs = '', g = '';
+  (o.bands || []).forEach(b => { g += `<rect x="${L}" width="${W - L - R}" y="${Math.min(y(b.from), y(b.to)).toFixed(1)}" height="${Math.abs(y(b.from) - y(b.to)).toFixed(1)}" fill="${b.color}" opacity="${b.op || .1}" rx="4"/>`; });
+  for (let v = nice.lo; v <= nice.hi + 1e-9; v += nice.step) { if (v < lo - 1e-9 || v > hi + 1e-9) continue; const yy = y(v).toFixed(1); g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" class="ggrid"/><text x="${L - 6}" y="${(+yy + 3.2).toFixed(1)}" text-anchor="end" class="gax">${esc(yf(v))}</text>`; }
+  const every = Math.max(1, Math.ceil(n / 6));
+  rows.forEach((r, i) => { if ((n - 1 - i) % every === 0) g += `<text x="${cx(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="gax">${esc((o.xFmt || gShort)(r[o.x]))}</text>`; });
+  const base = y(Math.max(lo, Math.min(hi, 0)));
+  o.layers.forEach(ly => {
+    if (ly.type === 'bar') {
+      const w = bw * (ly.w || .62);
+      rows.forEach((r, i) => { const v = r[ly.key]; if (v == null) return; const vv = ly.neg ? -num(v) : num(v), y1 = y(vv), top = Math.min(y1, base), h = Math.max(1.5, Math.abs(y1 - base));
+        g += `<rect x="${(cx(i) - w / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4, w / 2).toFixed(1)}" fill="${ly.colorFn ? ly.colorFn(r) : ly.color}" opacity="${ly.op || 1}"/>`; });
+    } else if (ly.type === 'stack') {
+      const w = bw * (ly.w || .62);
+      rows.forEach((r, i) => { let acc = 0; ly.keys.forEach((k, j) => { const v = num(r[k.key]); if (v <= 0) return; const y0 = y(acc), y1 = y(acc + v); acc += v;
+        g += `<rect x="${(cx(i) - w / 2).toFixed(1)}" y="${Math.min(y0, y1).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1, Math.abs(y0 - y1) - 1).toFixed(1)}" rx="2.5" fill="${k.color}"/>`; }); });
+    } else if (ly.type === 'range') {
+      const w = bw * (ly.w || .5);
+      rows.forEach((r, i) => { if (r[ly.a] == null || r[ly.b] == null) return; const y0 = y(r[ly.a]), y1 = y(r[ly.b]);
+        g += `<rect x="${(cx(i) - w / 2).toFixed(1)}" y="${Math.min(y0, y1).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(w, Math.abs(y1 - y0)).toFixed(1)}" rx="${(w / 2).toFixed(1)}" fill="url(#gg${gGrad + 1})"/>`; });
+      gGrad++; defs += `<linearGradient id="gg${gGrad}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${ly.c1}"/><stop offset="1" stop-color="${ly.c2}"/></linearGradient>`;
+    } else {
+      const segs = []; let cur = [];
+      rows.forEach((r, i) => { const v = r[ly.key]; if (v == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push([cx(i), y(num(v)), r]); });
+      if (cur.length) segs.push(cur);
+      if (ly.area) { gGrad++; defs += `<linearGradient id="gg${gGrad}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${ly.color}" stop-opacity=".32"/><stop offset="1" stop-color="${ly.color}" stop-opacity="0"/></linearGradient>`; }
+      segs.forEach(sg => {
+        const p = gPath(sg.map(q => [q[0], q[1]]));
+        if (ly.area && sg.length > 1) g += `<path d="${p}L${sg[sg.length - 1][0].toFixed(1)},${(H - B).toFixed(1)}L${sg[0][0].toFixed(1)},${(H - B).toFixed(1)}Z" fill="url(#gg${gGrad})"/>`;
+        g += `<path d="${p}" fill="none" stroke="${ly.color}" stroke-width="${ly.width || 2.2}" stroke-linecap="round" stroke-linejoin="round" ${ly.dash ? `stroke-dasharray="${ly.dash}"` : ''} opacity="${ly.op || 1}"/>`;
+        if (ly.dots) sg.forEach(q => { if (typeof ly.dots === 'function' && !ly.dots(q[2])) return; g += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${ly.r || 3}" fill="${ly.dotColor ? ly.dotColor(q[2]) : ly.color}" stroke="#0b1120" stroke-width="1.2"/>`; });
+      });
+    }
+  });
+  (o.refs || []).forEach(rf => { const yy = y(rf.v).toFixed(1); g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" class="gref"/>${rf.label ? `<text x="${W - R}" y="${(+yy - 4).toFixed(1)}" text-anchor="end" class="gax gref-l">${esc(rf.label)}</text>` : ''}`; });
+  if (o.tip) rows.forEach((r, i) => { const t = o.tip(r); g += `<rect class="gcol" x="${(L + bw * i).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${H - T - B}" data-tipk="${gTip(t[0], t[1])}"/>`; });
+  const leg = o.legend ? `<div class="gleg">${o.legend.map(l => `<span><i style="background:${l[1]}"></i>${esc(l[0])}</span>`).join('')}</div>` : '';
+  return `<svg class="gsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || '')}"><defs>${defs}</defs>${g}</svg>${leg}`;
+}
+function gSpark(vals, color) {
+  const v = vals.filter(x => x != null); if (v.length < 2) return '';
+  const W = 120, H = 30, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
+  const pts = v.map((x, i) => [2 + (W - 4) * i / (v.length - 1), H - 3 - (H - 6) * (x - lo) / r]);
+  return `<svg class="gspark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${gPath(pts)}" fill="none" stroke="${color}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function gRing(score, color) {
+  const r = 50, C = 2 * Math.PI * r, p = Math.max(0, Math.min(1, (score || 0) / 100));
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${r}" fill="none" stroke="rgba(148,163,184,.15)" stroke-width="11"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - p)).toFixed(1)}" class="gringarc"/></svg>`;
+}
+function gGauge(v) {
+  const W = 240, r = 92, cxp = 120, cyp = 108, max = 2, a = x => Math.PI * (1 - Math.min(max, Math.max(0, x)) / max);
+  const arc = (x0, x1, c) => { const p0 = [cxp + r * Math.cos(a(x0)), cyp - r * Math.sin(a(x0))], p1 = [cxp + r * Math.cos(a(x1)), cyp - r * Math.sin(a(x1))]; return `<path d="M${p0[0].toFixed(1)},${p0[1].toFixed(1)}A${r},${r} 0 0 1 ${p1[0].toFixed(1)},${p1[1].toFixed(1)}" stroke="${c}" stroke-width="14" fill="none" stroke-linecap="round"/>`; };
+  const na = a(v), nx = cxp + (r - 20) * Math.cos(na), ny = cyp - (r - 20) * Math.sin(na);
+  return `<svg class="gsvg" viewBox="0 0 ${W} 128" style="max-width:300px;margin:0 auto" role="img" aria-label="Tacho: Belastungsverhältnis ${esc(fmt(v, 1))}">${arc(0.02, 0.78, '#38bdf8')}${arc(0.82, 1.48, '#4ade80')}${arc(1.52, 1.98, '#fb7185')}<line x1="${cxp}" y1="${cyp}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#f1f5f9" stroke-width="3" stroke-linecap="round"/><circle cx="${cxp}" cy="${cyp}" r="6" fill="#f1f5f9"/><text x="${cxp - r}" y="${cyp + 18}" text-anchor="middle" class="gax">0</text><text x="${cxp}" y="${cyp - r - 12}" text-anchor="middle" class="gax">1,0</text><text x="${cxp + r}" y="${cyp + 18}" text-anchor="middle" class="gax">2,0</text></svg>`;
+}
+const gCard = (title, note, body, wide) => `<section class="card${wide ? ' gwide' : ''}"><div class="card-h"><h2>${title}</h2></div>${note ? `<p class="gsub">${note}</p>` : ''}${body}</section>`;
+const gHM = ms => { if (!ms) return null; const d = new Date(+ms); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
+const scoreCol = s => s >= 80 ? GC.ok : s >= 60 ? GC.warn : GC.bad;
+
+/* --- Kennzahlen --- */
+function gKpi() {
+  const avg = (a, k) => { const v = a.map(x => x[k]).filter(x => x != null && isFinite(x)); return v.length ? sum(v, x => x) / v.length : null; };
+  const s = gv('schlaf') || [], s7 = s.slice(-7), sp = s.slice(-14, -7);
+  const t = (gv('tage') || []).filter(d => d.voll), t7 = t.slice(-7), tp = t.slice(-14, -7);
+  const h = (gv('hrv') || []).filter(x => x.woche != null), hl = h[h.length - 1];
+  const hp = hl ? [...h].reverse().find(x => x.datum <= addDays(hl.datum, -7)) : null;
+  const v = gv('vo2') || [];
+  return {
+    score: [avg(s7, 'score'), avg(sp, 'score')], std: [avg(s7, 'stunden'), avg(sp, 'stunden')], rhr: [avg(s7, 'rhr'), avg(sp, 'rhr')],
+    steps: [avg(t7, 'schritte'), avg(tp, 'schritte')], hrv: [hl?.woche ?? null, hp?.woche ?? null], vo2: [v[v.length - 1]?.vo2 ?? null, v[0]?.vo2 ?? null]
+  };
+}
+function gTile(label, cur, prev, dec, unit, upGood, spark, color, suffix) {
+  let d = '<span class="d">&nbsp;</span>';
+  if (cur != null && prev != null) { const diff = rnd(cur - prev, dec), cls = diff === 0 ? '' : (diff > 0) === upGood ? 'good' : 'bad'; d = `<span class="d ${cls}">${diff > 0 ? '▲ +' : diff < 0 ? '▼ ' : '± '}${fmt(diff, dec)}${unit ? ' ' + unit : ''} ${suffix || 'zur Vorwoche'}</span>`; }
+  return `<div class="card gtile"><span class="k">${label}</span><span class="v">${cur == null ? '–' : fmt(cur, dec)}${unit && cur != null ? ` <small>${unit}</small>` : ''}</span>${d}${spark ? gSpark(spark, color) : ''}</div>`;
+}
+
+/* --- Bereiche --- */
+function gUeber() {
+  const k = gKpi(), s = gv('schlaf') || [], n = s[s.length - 1], h = (gv('hrv') || []).filter(x => x.nacht != null), hl = h[h.length - 1];
+  const bb = gv('bb') || [], bl = bb[bb.length - 1], tg = gv('tage') || [], tl = tg[tg.length - 1], rd = gv('ready'), gp = gPlanToday();
+  const sd = k.score[0] != null && k.score[1] != null ? k.score[0] - k.score[1] : null;
+  const lead = k.std[0] != null ? `In den letzten 7 Nächten hast du im Schnitt <b>${fmt(k.std[0], 1)} Stunden</b> geschlafen, Schlaf-Score <b>${fmt(k.score[0])}</b>. ${sd == null ? '' : sd >= 3 ? 'Das ist <b>besser</b> als die Woche davor.' : sd <= -3 ? 'Das ist <b>schlechter</b> als die Woche davor.' : 'Das ist <b>etwa gleich</b> wie die Woche davor.'}` : 'Deine Garmin-Daten werden geladen …';
+  const rs = rd?.score;
+  const ring = `<div class="gring">${gRing(rs, rs >= 75 ? GC.ok : rs >= 50 ? GC.c0 : GC.warn)}<div class="in"><span class="big">${rs == null ? '–' : fmt(rs)}</span><span class="cap">Bereitschaft</span><span class="cap">${esc(GSTUFE[rd?.stufe] || '')}</span></div></div>`;
+  const ph = n && n.stunden ? (() => { const parts = [[n.tief, GC.c0, 'Tief'], [n.rem, GC.c1, 'REM'], [n.leicht, GC.c2, 'Leicht'], [n.wach, GC.mute, 'Wach']].filter(p => p[0] > 0), tot = sum(parts, p => p[0]); return `<div class="gphbar">${parts.map(p => `<i style="width:${(100 * p[0] / tot).toFixed(1)}%;background:${p[1]}"></i>`).join('')}</div><div class="gleg">${parts.map(p => `<span><i style="background:${p[1]}"></i>${p[2]} ${fmt(p[0] / 3600, 1)} h</span>`).join('')}</div>`; })() : '';
+  const bbw = bl?.auf != null ? Math.max(0, Math.min(100, bl.auf)) : 0;
+  return `<section class="card ghero"><div style="min-width:0"><div class="eyebrow">Forerunner 265 · live aus Garmin</div><h2>Dein Tag auf einen Blick</h2><p class="glead">${lead}</p></div>${ring}</section>
+  <div class="ggrid2">
+    <section class="card"><div class="card-h"><h2>Letzte Nacht</h2></div><div class="gbig">${n?.stunden != null ? fmt(n.stunden, 1) : '–'}<small>Std.</small></div><div class="grow"><span>Score <b>${n?.score ?? '–'}</b></span><span><b>${gHM(n?.start) || '–'}</b> bis <b>${gHM(n?.ende) || '–'}</b></span></div>${ph}</section>
+    <section class="card"><div class="card-h"><h2>Erholung</h2></div><div class="gbig">${hl?.nacht != null ? fmt(hl.nacht) : '–'}<small>ms HRV</small></div><div class="grow"><span>Status <b>${esc(GHRV[hl?.status] || hl?.status || '–')}</b></span><span>Ruhepuls <b>${n?.rhr ?? '–'}</b> bpm</span></div></section>
+    <section class="card"><div class="card-h"><h2>Energie</h2></div><div class="gbig">${bl?.auf != null ? '+' + fmt(bl.auf) : '–'}<small>Body Battery geladen</small></div><div class="gbbar"><i style="width:${bbw}%"></i></div><div class="grow"><span>Schritte heute <b>${tl?.schritte != null ? fmt(tl.schritte) : '–'}</b></span></div></section>
+    <section class="card"><div class="card-h"><h2>Heute im Plan</h2><button class="link" data-act="sub" data-v="plan">Zum Plan</button></div>${gp ? gTodayBody(gp) : '<p class="muted small" style="margin:0">Heute steht nichts im Plan.</p>'}</section>
+  </div>
+  <h2 style="margin:4px 2px -4px">Deine letzten 7 Tage</h2>
+  <div class="gtiles">
+    ${gTile('Schlaf-Score · Ø', k.score[0], k.score[1], 0, '', true, s.map(x => x.score), GC.c0)}
+    ${gTile('Schlafdauer · Ø', k.std[0], k.std[1], 1, 'Std.', true, s.map(x => x.stunden), GC.c1)}
+    ${gTile('HRV · 7-Tage-Schnitt', k.hrv[0], k.hrv[1], 0, 'ms', true, (gv('hrv') || []).map(x => x.woche), GC.c2)}
+    ${gTile('Ruhepuls · Ø', k.rhr[0], k.rhr[1], 0, 'bpm', false, s.map(x => x.rhr), GC.c3)}
+    ${gTile('Schritte · Ø', k.steps[0], k.steps[1], 0, '', true, (gv('tage') || []).filter(d => d.voll).map(x => x.schritte), GC.c0)}
+    ${gTile('VO2max · Laufen', k.vo2[0], k.vo2[1], 1, '', true, (gv('vo2') || []).map(x => x.vo2), GC.ok, 'in 90 Tagen')}
+  </div>`;
+}
+function gSchlaf() {
+  return gCard('Schlaf-Score pro Nacht', 'Punktfarbe: grün ab 80, gelb 60 bis 79, rot unter 60.', gBox('schlaf', s => gChart({rows:s, x:'datum', yMin:0, yMax:100, h:190, bands:[{from:80, to:100, color:GC.ok, op:.08}, {from:0, to:60, color:GC.bad, op:.06}],
+      layers:[{key:'score', color:GC.c0, area:true, dots:true, dotColor:r => scoreCol(r.score)}], tip:r => [gDay(r.datum), ['Score ' + (r.score ?? '–'), r.stunden != null ? fmt(r.stunden, 1) + ' h Schlaf' : '', r.wachphasen != null ? r.wachphasen + ' Wachphasen' : '']], aria:'Schlaf-Score pro Nacht'})))
+  + gCard('Schlafphasen', 'Stunden pro Nacht, von unten: Tief, REM, Leicht, Wach.', gBox('schlaf', s => gChart({rows:s.map(r => ({datum:r.datum, tief:(r.tief || 0) / 3600, rem:(r.rem || 0) / 3600, leicht:(r.leicht || 0) / 3600, wach:(r.wach || 0) / 3600})), x:'datum', zero:true, h:180, yFmt:v => fmt(v) + ' h',
+      layers:[{type:'stack', keys:[{key:'tief', color:GC.c0}, {key:'rem', color:GC.c1}, {key:'leicht', color:GC.c2}, {key:'wach', color:GC.mute}]}], legend:[['Tief', GC.c0], ['REM', GC.c1], ['Leicht', GC.c2], ['Wach', GC.mute]],
+      tip:r => [gDay(r.datum), ['Tief ' + fmt(r.tief, 1) + ' h', 'REM ' + fmt(r.rem, 1) + ' h', 'Leicht ' + fmt(r.leicht, 1) + ' h', 'Wach ' + fmt(r.wach, 1) + ' h']], aria:'Schlafphasen pro Nacht'})))
+  + gCard('Schlafrhythmus', 'Jeder Balken ist eine Nacht: oben Einschlafen, unten Aufwachen. Gestrichelt: deine typischen Zeiten.', gBox('schlaf', s => {
+      const off = ms => { const d = new Date(+ms); let v = d.getUTCHours() + d.getUTCMinutes() / 60; if (v < 18) v += 24; return v - 18; };
+      const lab = v => { const m = Math.round((v + 18) * 60) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+      const rows = s.filter(r => r.start && r.ende).map(r => ({datum:r.datum, a:off(r.start), b:off(r.ende), stunden:r.stunden}));
+      if (!rows.length) return '<p class="muted small" style="margin:0">Noch keine Daten.</p>';
+      const med = k => { const v = rows.map(r => r[k]).sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
+      const ma = med('a'), mb = med('b');
+      return gChart({rows, x:'datum', invert:true, h:200, L:40, yMin:Math.floor(Math.min(...rows.map(r => r.a))) - .5, yMax:Math.ceil(Math.max(...rows.map(r => r.b))) + .5, yFmt:v => lab(v).slice(0, 2) + ':00',
+        layers:[{type:'range', a:'a', b:'b', c1:GC.c1, c2:GC.c0}], refs:[{v:ma, label:'Ø ' + lab(ma)}, {v:mb, label:'Ø ' + lab(mb)}],
+        tip:r => [gDay(r.datum), ['Eingeschlafen ' + lab(r.a), 'Aufgewacht ' + lab(r.b), r.stunden != null ? fmt(r.stunden, 1) + ' h Schlaf' : '']], aria:'Einschlaf- und Aufwachzeiten'});
+    }));
+}
+function gErholung() {
+  return gCard('Herzfrequenzvariabilität (HRV)', 'Der 7-Tage-Schnitt zählt mehr als einzelne Nächte. Höher heißt meist besser erholt.', gBox('hrv', h => gChart({rows:h, x:'datum', h:180,
+      layers:[{key:'woche', color:GC.c0, area:true, width:2.8}, {key:'nacht', color:GC.c1, width:1.4, dash:'2 3', dots:true, r:2.6, op:.8}], legend:[['7-Tage-Schnitt', GC.c0], ['Einzelne Nacht', GC.c1]],
+      tip:r => [gDay(r.datum), ['7-Tage-Schnitt ' + (r.woche ?? '–') + ' ms', 'Nacht ' + (r.nacht ?? '–') + ' ms']], aria:'HRV-Verlauf'})))
+  + gCard('Ruhepuls in der Nacht', 'Ein sinkender Ruhepuls spricht für gute Form und Erholung.', gBox('schlaf', s => gChart({rows:s, x:'datum', h:160,
+      layers:[{key:'rhr', color:GC.c3, area:true, dots:true, r:2.4}], tip:r => [gDay(r.datum), ['Ruhepuls ' + (r.rhr ?? '–') + ' bpm']], aria:'Ruhepuls pro Nacht'})))
+  + gCard('Body Battery', 'Nach oben aufgeladen, nach unten verbraucht.', gBox('bb', b => gChart({rows:b, x:'datum', h:180, zero:true,
+      layers:[{type:'bar', key:'auf', color:GC.c0}, {type:'bar', key:'ab', color:GC.mute, neg:true}], legend:[['Aufgeladen', GC.c0], ['Verbraucht', GC.mute]],
+      tip:r => [gDay(r.datum), ['Aufgeladen +' + (r.auf ?? '–'), 'Verbraucht -' + (r.ab ?? '–')]], aria:'Body Battery pro Tag'})))
+  + gCard('Stress pro Woche', 'Garmin-Skala 0 bis 100. Bis 25 gilt als entspannt, darüber gelb.', gBox('stress', st => gChart({rows:st, x:'datum', h:160, zero:true, refs:[{v:25, label:'entspannt bis 25'}],
+      layers:[{type:'bar', key:'stress', w:.5, colorFn:r => r.stress > 25 ? GC.warn : GC.c0}], tip:r => ['Woche ab ' + gDay(r.datum), ['Ø Stress ' + (r.stress ?? '–')]], aria:'Stress pro Woche'})));
+}
+function gTraining() {
+  const st = gv('status'), t = today(), a7 = G.acts.filter(a => a.date >= addDays(t, -6));
+  const km7 = sum(a7.filter(a => gKind(a.type) === 'run'), a => a.km), h7 = sum(a7, a => a.sec) / 3600;
+  const fb = st?.feedback ? (GSTAT[String(st.feedback).replace(/_[0-9]+$/, '')] || st.feedback) : '–';
+  return gStats() + gCalView()
+  + gCard('Trainingsbelastung', 'Verhältnis akute (7 Tage) zu chronischer Last (28 Tage). Grün ist der optimale Bereich.', gBox('status', s => `${s.ratio != null ? gGauge(s.ratio) : ''}<div class="gbig" style="text-align:center">${s.ratio != null ? fmt(s.ratio, 1) : '–'}</div><p class="muted small" style="text-align:center;margin:2px 0 12px">Status laut Garmin: <b style="color:var(--fg)">${esc(fb)}</b></p>
+      <div class="stats"><div class="stat"><div class="k">Akute Last</div><div class="v">${s.akut != null ? fmt(s.akut) : '–'}</div></div><div class="stat"><div class="k">Chronische Last</div><div class="v">${s.chron != null ? fmt(s.chron) : '–'}</div></div><div class="stat"><div class="k">Gelaufen · 7 Tage</div><div class="v">${fmt(km7, 1)} <small>km</small></div></div><div class="stat"><div class="k">Trainingszeit · 7 Tage</div><div class="v">${fmt(h7, 1)} <small>Std.</small></div></div></div>`))
+  + gCard('VO2max · 90 Tage', 'Punkte sind neue Messungen nach einem Lauf.', gBox('vo2', v => gChart({rows:v, x:'datum', h:160, yFmt:x => fmt(x, 1),
+      layers:[{key:'vo2', color:GC.ok, area:true, dots:r => r.neu, r:3}], tip:r => [gDay(r.datum), ['VO2max ' + fmt(r.vo2, 1), r.neu ? 'neue Messung' : 'letzter Wert übernommen']], aria:'VO2max-Verlauf'})))
+  + gCard('Schritte pro Tag', 'Farbig an Tagen mit mindestens 10.000 Schritten.', gBox('tage', d => gChart({rows:d.filter(x => x.voll), x:'datum', h:160, zero:true, yFmt:v => v >= 1000 ? fmt(v / 1000) + 'k' : fmt(v), refs:[{v:10000, label:'10.000'}],
+      layers:[{type:'bar', key:'schritte', colorFn:r => r.schritte >= 10000 ? GC.c0 : GC.mute}], tip:r => [gDay(r.datum), [fmt(r.schritte) + ' Schritte', r.kcal != null ? fmt(r.kcal) + ' kcal aktiv' : '']], aria:'Schritte pro Tag'})));
+}
+function gZonen() {
+  const z = gv('zonen'), p = gv('prog');
+  const row = (t, s, v) => `<div class="gzone"><div><b>${t}</b><small>${s}</small></div><span>${v}</span></div>`;
+  return `<section class="card"><div class="card-h"><h2>Deine Pulszonen</h2></div><div class="stack" style="gap:8px">
+    ${row('Locker', 'Zone 2, für lockere und lange Läufe', z ? `${z.z2} bis ${z.z3 - 1} bpm` : '–')}
+    ${row('Tempo', 'Zone 4, etwa 4:35 bis 4:45 min/km', z ? `${z.z4} bis ${z.z5 - 1} bpm` : '–')}
+    ${row('Laktatschwelle', 'darüber wird es schnell hart', z?.schwelle ? `${z.schwelle} bpm` : '–')}
+    ${p ? row('Prognose 5 km', 'laut Garmin', esc(p.k5 || '–')) + row('Prognose 10 km', 'laut Garmin', esc(p.k10 || '–')) : ''}</div></section>`;
+}
+function gAktiv() {
+  const w = {};
+  G.acts.forEach(a => { const k = mondayOf(a.date), r = w[k] ||= {datum:k, lauf:0, kraft:0, andere:0, km:0, n:0}, m = Math.round(a.sec / 60), kd = gKind(a.type); r.n++; if (kd === 'run') { r.lauf += m; r.km += a.km; } else if (kd === 'str') r.kraft += m; else r.andere += m; });
+  const rows = Object.values(w).sort(byD);
+  return (G.status === 'ok' ? gCard('Trainingsminuten pro Woche', 'Gestapelt nach Laufen, Kraft und Sonstigem.', gChart({rows, x:'datum', h:180, zero:true, yFmt:v => fmt(v) + ' min', xFmt:d => 'KW' + isoWeek(d),
+      layers:[{type:'stack', w:.5, keys:[{key:'lauf', color:'#38bdf8'}, {key:'kraft', color:'#c084fc'}, {key:'andere', color:'#2dd4bf'}]}], legend:[['Laufen', '#38bdf8'], ['Kraft', '#c084fc'], ['Sonstiges', '#2dd4bf']],
+      tip:r => ['Woche ab ' + gDay(r.datum), ['Laufen ' + r.lauf + ' min (' + fmt(r.km, 1) + ' km)', 'Kraft ' + r.kraft + ' min', 'Sonstiges ' + r.andere + ' min', r.n + ' Einheiten']], aria:'Trainingsminuten pro Woche'})) : '') + gListView();
+}
+
+/* --- Garmin-Dashboard: Daten aus dem Dokument garmindash (Edge Function garmin-sync) --- */
+let gPrepKey = '';
+function gPrep() {
+  const g = S.gdash, key = (g?.at || '') + '|' + S.runs.length + '|' + S.lifts.length + '|' + today();
+  if (key === gPrepKey) return;
+  gPrepKey = key;
+  if (!g || !g.at) { G.status = S.gdashLoaded ? 'empty' : 'loading'; G.acts = []; G.d = {}; return; }
+  const t = today(), ok = v => ({status:'ok', v}), err = {status:'err'};
+  const has = a => Array.isArray(a) && a.length;
+  const d = {};
+  d.schlaf = has(g.sleep) ? ok(g.sleep.map(x => ({datum:x.d, score:x.score, stunden:x.h, tief:x.deep, leicht:x.light, rem:x.rem, wach:x.awake, start:x.start, ende:x.end, wachphasen:x.wake, rhr:x.rhr}))) : err;
+  d.tage = has(g.steps) ? ok(g.steps.map(x => ({datum:x.d, schritte:x.n, voll:x.d < t}))) : err;
+  d.hrv = has(g.hrv) ? ok(g.hrv.map(x => ({datum:x.d, nacht:x.n, woche:x.w, status:x.st}))) : err;
+  d.bb = has(g.bb) ? ok(g.bb.map(x => ({datum:x.d, auf:x.up, ab:x.down}))) : err;
+  if (has(g.stress)) {
+    const w = {}; g.stress.forEach(x => { const k = mondayOf(x.d); (w[k] ||= []).push(x.v); });
+    d.stress = ok(Object.keys(w).sort().map(k => ({datum:k, stress:Math.round(sum(w[k], v => v) / w[k].length)})));
+  } else d.stress = err;
+  d.vo2 = has(g.vo2) ? ok(g.vo2.map(x => ({datum:x.d, vo2:x.v, neu:true}))) : err;
+  d.status = g.status && (g.status.ratio != null || g.status.acute != null) ? ok({ratio:g.status.ratio, akut:g.status.acute, chron:g.status.chronic, feedback:g.status.fb}) : err;
+  d.ready = g.ready && g.ready.score != null ? ok({score:g.ready.score, stufe:g.ready.level}) : err;
+  d.zonen = g.zones && g.zones.z2 ? ok({z2:g.zones.z2, z3:g.zones.z3, z4:g.zones.z4, z5:g.zones.z5, schwelle:g.zones.lt}) : err;
+  G.d = d;
+  // Einheiten: Uhr + von Hand eingetragene Läufe und Kraft
+  const acts = (g.acts || []).map(a => ({id:a.id, date:String(a.start).slice(0, 10), time:String(a.start).slice(11, 16) || '00:00', type:a.type, name:a.name || gArt(a.type), km:num(a.km), sec:num(a.sec), hr:a.hr, kcal:a.kcal}));
+  const from = addDays(t, -40), watchIds = new Set(acts.map(a => String(a.id)));
+  S.runs.filter(r => r.date >= from && !(r.garminId && watchIds.has(String(r.garminId))) && r.source !== 'garmin')
+    .forEach(r => acts.push({id:'r' + r.id, date:r.date, time:'00:00', type:'running', name:'Lauf (eingetragen)', km:num(r.km), sec:num(r.sec), hr:r.hr || null, kcal:null}));
+  S.lifts.filter(l => l.date >= from && !acts.some(a => a.date === l.date && gKind(a.type) === 'str'))
+    .forEach(l => acts.push({id:'l' + l.id, date:l.date, time:l.start ? new Date(l.start).toTimeString().slice(0, 5) : '00:00', type:'strength_training', name:(l.title || 'Krafttraining').replace(/ · .*/, ''), km:0, sec:Math.round(num(l.dur) / 1000), hr:null, kcal:null}));
+  G.acts = acts.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  G.status = 'ok';
+}
+const gFresh = () => S.gdash?.at ? `Garmin-Daten ${agoText(S.gdash.at)}` : 'Noch keine Garmin-Daten';
 function vTrain() {
-  const s = S.sub.train;
+  if (S.workout) return vWorkout();
+  if (!isMain()) return vTrainOld();
+  gPrep(); G.tips = {}; gTipN = 0;
+  if (G.status === 'loading') return '<div class="stack">' + garminCard() + '<section class="card"><div class="gload"></div></section></div>';
+  if (G.status === 'empty') return `<div class="stack">${garminCard()}${empty('Noch keine Garmin-Daten', 'Tippe oben auf „Abrufen“. Beim ersten Mal dauert es etwa eine halbe Minute.')}</div>`;
+  const s = S.sub.train, v = {ueber:gUeber, schlaf:gSchlaf, erholung:gErholung, training:gTraining, plan:gPlanView, aktiv:gAktiv}[s] || gUeber;
+  return `<div class="stack gdash">${s === 'ueber' ? garminCard() : ''}${v()}${s === 'training' ? gZonen() : ''}<p class="muted small" style="margin:0;text-align:center">${esc(gFresh())}</p></div>`;
+}
+
+function vTrainOld() {
+  const s = OLD_TRAIN.some(([k]) => k === S.sub.train) ? S.sub.train : 'plan';
   if (s === 'analyse') return vAnalysis();
   if (s === 'plan') {
     const twd = WD[new Date().getDay()], rp = runPlan();
@@ -1474,10 +1887,10 @@ const G_ERR = {
 const garminOn = () => !!S.garminsync.last;
 const agoText = isoTs => { const m = Math.round((Date.now() - Date.parse(isoTs)) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : fDate(isoTs.slice(0, 10)); };
 let gAutoAt = 0;
-async function garminSync({quiet = false, days} = {}) {
+async function garminSync({quiet = false, days, dash = false} = {}) {
   if (S.gState === 'running' || !window.TW?.garminSync) return;
   S.gState = 'running'; S.gErr = ''; if (!quiet) render();
-  const r = await window.TW.garminSync(days);
+  const r = await window.TW.garminSync(days, dash);
   S.gState = 'idle';
   if (r.error) {
     S.gErr = r.error === 'no_key' || r.error === 'missing' ? '' : (G_ERR[r.error] || 'Garmin-Abruf hat nicht geklappt.') + (r.detail && !G_ERR[r.error] ? ` (${r.detail})` : '');
@@ -1499,7 +1912,7 @@ function garminAuto() {
 }
 function garminCard() {
   const g = S.garminsync;
-  return `<section class="card"><div class="hero"><span class="ti" style="--m:var(--car)">${ICON.watch}</span><div style="flex:1;min-width:0"><div style="font-weight:600">Garmin Forerunner</div><div class="muted small">${S.gState === 'running' ? 'Rufe Läufe ab …' : g.last ? `Abgerufen ${agoText(g.last)}${g.found != null ? ` · ${g.found} Läufe in 60 Tagen` : ''}` : 'Noch nicht abgerufen'}</div>${S.gErr ? `<div class="small" style="color:var(--danger)">${esc(S.gErr)}</div>` : ''}</div><button class="btn sm ghost" data-act="garmin-sync" ${S.gState === 'running' ? 'disabled' : ''}>Abrufen</button></div></section>`;
+  return `<section class="card"><div class="hero"><span class="ti" style="--m:var(--car)">${ICON.watch}</span><div style="flex:1;min-width:0"><div style="font-weight:600">Garmin Forerunner</div><div class="muted small">${S.gState === 'running' ? 'Rufe Garmin-Daten ab …' : g.last ? `Abgerufen ${agoText(g.last)}${g.total != null ? ` · ${g.total} Aktivitäten in 60 Tagen` : ''}` : 'Noch nicht abgerufen'}</div>${S.gErr ? `<div class="small" style="color:var(--danger)">${esc(S.gErr)}</div>` : ''}</div><button class="btn sm ghost" data-act="garmin-sync" ${S.gState === 'running' ? 'disabled' : ''}>Abrufen</button></div></section>`;
 }
 
 /* ---------- Plus-Knopf: Schnellmenü ---------- */
@@ -1637,7 +2050,8 @@ const ACT = {
   'pe-pick': (v, el) => pickExercise(v, el.dataset.t, el.dataset.m === 'workout' ? Number(el.dataset.i) : (el.dataset.i === '' ? null : Number(el.dataset.i)), el.dataset.m),
   'pe-pick-own': (v, el) => pickExercise($('#pe-own')?.value || '', el.dataset.t, el.dataset.m === 'workout' ? Number(el.dataset.i) : (el.dataset.i === '' ? null : Number(el.dataset.i)), el.dataset.m),
   'wo-swap': v => shExPick(S.workout?.title, Number(v), 'workout'),
-  'garmin-sync': () => garminSync(),
+  'garmin-sync': () => garminSync({dash: true}),
+  'g-day': v => gDaySheet(v),
   'ana-ex': v => { S.anaEx = v; store.set('anaEx', v); render(); },
   'weight-new': () => shWeight(),
   'q-weight': () => shWeight(),

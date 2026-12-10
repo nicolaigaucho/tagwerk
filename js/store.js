@@ -175,10 +175,10 @@
     } catch (e) { return {error: 'upstream', detail: String(e?.message || e).slice(0, 300)}; }
   }
 
-  async function garminSync(days) {
+  async function garminSync(days, dash) {
     if (!navigator.onLine) return {error: 'offline'};
     try {
-      const {data, error} = await sb.functions.invoke('garmin-sync', {body: {days: days || 60}});
+      const {data, error} = await sb.functions.invoke('garmin-sync', {body: {days: days || 60, dash: !!dash}});
       if (error) {
         const ctx = error.context, st = ctx?.status; let body = '';
         try { body = ctx && typeof ctx.text === 'function' ? await ctx.text() : ''; } catch {}

@@ -33,6 +33,77 @@ async function garminToken(key: string): Promise<string> {
 }
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+
+// ---------- Dashboard-Daten (Schlaf, HRV, Body Battery, Stress, Schritte, Zonen, VO2max, Belastung) ----------
+const berlin = (d = new Date()) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+const addD = (s: string, n: number) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const nOrNull = (v: unknown) => (v == null || v === "" || !isFinite(Number(v)) ? null : Number(v));
+// deno-lint-ignore no-explicit-any
+type Any = any;
+async function gget(token: string, path: string): Promise<Any> {
+  const r = await fetch(GARMIN + path, { headers: { Accept: "application/json", Authorization: `Bearer ${token}` } });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`HTTP ${r.status}: ${t.slice(0, 120)}`);
+  try { return JSON.parse(t); } catch { throw new Error("keine JSON-Antwort: " + t.slice(0, 80)); }
+}
+const listOf = (j: Any, ...k: string[]): Any[] => { if (Array.isArray(j)) return j; for (const x of k) if (Array.isArray(j?.[x])) return j[x]; return []; };
+async function buildDash(token: string, acts: Any[], prev: Any): Promise<Any> {
+  const t = berlin(), s = addD(t, -27), s90 = addD(t, -89);
+  const errors: Record<string, string> = {}, keys: Record<string, string[]> = {};
+  const run = async (name: string, fn: () => Promise<unknown>) => { try { return await fn(); } catch (e) { errors[name] = String((e as Error).message || e).slice(0, 160); return null; } };
+  const out: Any = { at: new Date().toISOString(), day: t };
+
+  // Schlaf: pro Nacht, ältere Nächte aus dem letzten Stand übernehmen
+  const old = new Map<string, Any>((prev?.sleep || []).map((x: Any) => [x.d, x]));
+  const days: string[] = []; for (let i = 27; i >= 0; i--) days.push(addD(t, -i));
+  const need = days.filter((d) => !old.has(d) || d >= addD(t, -2));
+  const fresh = new Map<string, Any>();
+  for (let i = 0; i < need.length; i += 7) {
+    await Promise.all(need.slice(i, i + 7).map((d) => run("sleep", async () => {
+      const j = await gget(token, `/sleep-service/sleep/dailySleep?date=${d}`);
+      const o = j?.dailySleepDTO || j || {};
+      if (!keys.sleep) keys.sleep = Object.keys(o).slice(0, 40);
+      if (!(Number(o.sleepTimeSeconds) > 0)) return;
+      fresh.set(d, { d, score: nOrNull(o.sleepScores?.overall?.value), h: Math.round(Number(o.sleepTimeSeconds) / 36) / 100,
+        deep: nOrNull(o.deepSleepSeconds), light: nOrNull(o.lightSleepSeconds), rem: nOrNull(o.remSleepSeconds), awake: nOrNull(o.awakeSleepSeconds),
+        start: nOrNull(o.sleepStartTimestampLocal), end: nOrNull(o.sleepEndTimestampLocal), wake: nOrNull(o.awakeCount),
+        rhr: nOrNull(j?.restingHeartRate ?? o.restingHeartRate), hrv: nOrNull(j?.avgOvernightHrv ?? o.avgOvernightHrv) });
+    })));
+  }
+  out.sleep = days.map((d) => fresh.get(d) || old.get(d)).filter(Boolean);
+
+  await Promise.all([
+    run("hrv", async () => { const l = listOf(await gget(token, `/hrv-service/hrv/daily/${s}/${t}`), "hrvSummaries"); keys.hrv = l[0] ? Object.keys(l[0]) : [];
+      out.hrv = l.map((x: Any) => ({ d: x.calendarDate, n: nOrNull(x.lastNightAvg), w: nOrNull(x.weeklyAvg), st: x.status || null })).filter((x: Any) => x.d); }),
+    run("bb", async () => { const l = listOf(await gget(token, `/wellness-service/wellness/bodyBattery/reports/daily?startDate=${s}&endDate=${t}`)); keys.bb = l[0] ? Object.keys(l[0]) : [];
+      out.bb = l.map((x: Any) => ({ d: x.date || x.calendarDate, up: nOrNull(x.charged), down: nOrNull(x.drained) })).filter((x: Any) => x.d); }),
+    run("stress", async () => { const l = listOf(await gget(token, `/usersummary-service/stats/stress/daily/${addD(t, -55)}/${t}`)); keys.stress = l[0] ? Object.keys(l[0]) : [];
+      out.stress = l.map((x: Any) => ({ d: x.calendarDate, v: nOrNull(x.values?.overallStressLevel ?? x.overallStressLevel ?? x.value) })).filter((x: Any) => x.d && x.v != null && x.v >= 0); }),
+    run("steps", async () => { const l = listOf(await gget(token, `/usersummary-service/stats/steps/daily/${s}/${t}`)); keys.steps = l[0] ? Object.keys(l[0]) : [];
+      out.steps = l.map((x: Any) => ({ d: x.calendarDate, n: nOrNull(x.totalSteps ?? x.steps), goal: nOrNull(x.stepGoal) })).filter((x: Any) => x.d); }),
+    run("zones", async () => {
+      let j: Any; try { j = await gget(token, `/biometric-service/heartRateZones/v2`); } catch { j = await gget(token, `/biometric-service/heartRateZones`); }
+      const l = listOf(j, "heartRateZones", "zones"); const z = l.find((x: Any) => /RUN/i.test(String(x.sport))) || l.find((x: Any) => /DEFAULT/i.test(String(x.sport))) || l[0] || j;
+      keys.zones = z ? Object.keys(z).slice(0, 30) : [];
+      if (z?.zone2Floor != null) out.zones = { z1: z.zone1Floor, z2: z.zone2Floor, z3: z.zone3Floor, z4: z.zone4Floor, z5: z.zone5Floor, max: z.maxHeartRateUsed ?? null, lt: z.lactateThresholdHeartRateUsed ?? null };
+    }),
+    run("vo2", async () => { const l = listOf(await gget(token, `/metrics-service/metrics/maxmet/daily/${s90}/${t}`)); keys.vo2 = l[0] ? Object.keys(l[0]) : [];
+      out.vo2 = l.map((x: Any) => { const g = x.generic || x; return { d: g.calendarDate, v: nOrNull(g.vo2MaxPreciseValue ?? g.vo2MaxValue) }; }).filter((x: Any) => x.d && x.v != null); }),
+    run("ready", async () => { const l = listOf(await gget(token, `/metrics-service/metrics/trainingreadiness/${t}`)); keys.ready = l[0] ? Object.keys(l[0]).slice(0, 30) : [];
+      const r = l.find((x: Any) => x.inputContext === "AFTER_WAKEUP_RESET") || l[0]; if (r) out.ready = { score: nOrNull(r.score), level: r.level || null }; }),
+    run("status", async () => { const j = await gget(token, `/metrics-service/metrics/trainingstatus/aggregated/${t}`);
+      const m = j?.mostRecentTrainingStatus?.latestTrainingStatusData || {}; const v: Any = Object.values(m)[0] || {}; const a = v.acuteTrainingLoadDTO || {};
+      keys.status = Object.keys(v).slice(0, 30);
+      out.status = { acute: nOrNull(a.dailyTrainingLoadAcute), chronic: nOrNull(a.dailyTrainingLoadChronic), ratio: nOrNull(a.dailyAcuteChronicWorkloadRatio), fb: v.trainingStatusFeedbackPhrase || null }; }),
+  ]);
+  const typeOf = (a: Any) => String(a?.activityType?.typeKey || a?.activityTypeDTO?.typeKey || a?.activityType || "");
+  out.acts = acts.map((a: Any) => ({ id: String(a.activityId), start: String(a.startTimeLocal || ""), type: typeOf(a), name: a.activityName || "",
+    km: Number(a.distance) > 0 ? Math.round(Number(a.distance) / 10) / 100 : 0, sec: Math.round(Number(a.duration || a.movingDuration || 0)),
+    hr: a.averageHR ? Math.round(a.averageHR) : null, kcal: a.calories ? Math.round(a.calories) : null })).filter((a: Any) => a.start.slice(0, 10) >= addD(t, -40));
+  out.errors = errors; out.keys = keys;
+  return out;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const key = (Deno.env.get("GARMIN_API_KEY") || "").trim();
@@ -48,7 +119,7 @@ Deno.serve(async (req) => {
   // Der Garmin-Schlüssel gehört dem Hauptkonto: weitere Konten dürfen ihn nicht nutzen
   if (!(u.user.created_at && u.user.created_at < "2026-11-24T00:00:00Z")) return json({ error: "not_owner", detail: "Garmin ist nur für das Hauptkonto eingerichtet." });
 
-  let body: { days?: number } = {};
+  let body: { days?: number; dash?: boolean } = {};
   try { body = await req.json(); } catch { /* leer ist ok */ }
   const days = Math.min(365, Math.max(1, Number(body.days) || 60));
 
@@ -102,7 +173,19 @@ Deno.serve(async (req) => {
     }
     for (const p of deletes) await sb.from("docs").delete().eq("user_id", uid).eq("path", p);
     if (upserts.length) { const { error } = await sb.from("docs").upsert(upserts); if (error) return json({ error: "db", detail: error.message }); }
-    const status = { last: new Date().toISOString(), added, replaced, found: runs.length, total: list.length, keys: list[0] ? Object.keys(list[0]).slice(0, 40) : [] };
+    // Dashboard höchstens alle 30 Minuten neu bauen (oder wenn die App es ausdrücklich will)
+    let dashInfo: Record<string, unknown> = {};
+    try {
+      const { data: pd } = await sb.from("docs").select("data").eq("user_id", uid).eq("path", "garmindash").maybeSingle();
+      const prev = (pd as { data?: Any } | null)?.data || null;
+      const age = prev?.at ? Date.now() - Date.parse(prev.at) : Infinity;
+      if (body.dash || age > 30 * 60e3 || prev?.day !== berlin()) {
+        const dash = await buildDash(token, list, prev);
+        await sb.from("docs").upsert({ user_id: uid, path: "garmindash", data: dash, updated_at: new Date().toISOString() });
+        dashInfo = { dash: dash.at, dashErrors: Object.keys(dash.errors || {}) };
+      }
+    } catch (e) { dashInfo = { dashError: String((e as Error).message || e).slice(0, 200) }; }
+    const status = { ...dashInfo, last: new Date().toISOString(), added, replaced, found: runs.length, total: list.length, keys: list[0] ? Object.keys(list[0]).slice(0, 40) : [] };
     await sb.from("docs").upsert({ user_id: uid, path: "garminsync", data: status, updated_at: new Date().toISOString() });
     return json({ ok: true, ...status });
   } catch (e) {
