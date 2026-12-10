@@ -7,7 +7,7 @@ Sprache der App und der Antworten: **Deutsch**. In Texten keine Gedankenstriche 
 | Datei | Zweck |
 |---|---|
 | `index.html` | Seitenrahmen, Login-Maske, Meta-Tags für Home-Bildschirm |
-| `app.css` | Komplettes Design (iOS-Stil, nur hell). Die iOS-Regeln stehen am Ende und überschreiben ältere Regeln darüber |
+| `app.css` | Komplettes Design. Ältere helle Regeln oben, darunter überschreibende Blöcke; maßgeblich ist der letzte Block „Stil wie Calm, dunkler“ (seit v23, Nutzerwunsch: ruhig, keine Neon- oder Leuchteffekte) |
 | `js/app.js` | Gesamte App-Logik und Ansichten (Vanilla JS, Rendern per Template-Strings, Aktionen über `data-act`) |
 | `js/store.js` | Datenschicht: Supabase, Offline-Cache, Push-Anmeldung, Import. Stellt `window.claude.use('db'|'user'|'downloads')` bereit, damit `app.js` unverändert aus der früheren claude.ai-Version läuft |
 | `js/supabase.js` | Supabase-Client 2.45.4 (UMD, eingecheckt, nicht anfassen) |
@@ -60,6 +60,7 @@ Sprache der App und der Antworten: **Deutsch**. In Texten keine Gedankenstriche 
 - `liftRows(titel)` nimmt immer alle Übungen der Vorlage (plus Zusatzübungen der letzten Einheit) und je Übung den letzten Stand aus irgendeiner Einheit. Ausgelassene Übungen verschwinden so nicht.
 
 ## Garmin (Forerunner 265)
+- Seit v20 ist der Reiter `train` als „Fitness“ das Garmin-Dashboard (Unterreiter ueber, schlaf, erholung, training, plan, aktiv; Block „Garmin“ in `app.js`, Plan als `GPLAN`). Daten aus Dokument `garmindash`, das `garmin-sync` schreibt. Weitere Konten sehen die alte Ansicht `vTrainOld`. Auto-Reiter ist seit v22 ausgeblendet (`CAR_ON = false`).
 - Läufe kommen über `garmin-sync` nach `runs/items/g<activityId>` mit `source: 'garmin'`, `km`, `sec` (Garmin `duration`), optional `hr`, `hrMax`, `elev`, `kcal`, `cad`. Bestehende Einträge werden nie überschrieben. Ein Handeintrag am selben Tag mit ±20 % Distanz wird ersetzt.
 - Status im Dokument `garminsync` (`last`, `added`, `replaced`, `found`, `keys` = Feldnamen der ersten Aktivität zur Kontrolle). App ruft automatisch auf Heute/Training ab (höchstens alle 15 Min., `garminAuto`), Knopf „Abrufen“ in Läufe (`garminCard`). Ist Garmin verbunden, entfällt dort der Knopf „✓ km gelaufen“.
 - Schlüssel erstellt der Nutzer unter connect.garmin.com/app/settings/personalApiToken (max. 1 Jahr gültig), GitHub-Secret `GARMIN_API_KEY`.
@@ -79,6 +80,7 @@ Sprache der App und der Antworten: **Deutsch**. In Texten keine Gedankenstriche 
 - **Sofort speichern statt Formular:** `quickRun`, `quickLift`, `eatToday`, `choreDone`, `quickFood`, Routen speichern direkt und zeigen `toast(msg, {undo, edit})` mit „Rückgängig“ und „Ändern“. Löschen über `delUndo`. Neue Aktionen nach diesem Muster bauen.
 - **Plus-Knopf** (`.fab`, `shQuick`): Schnellmenü mit Kacheln (Wasser, Lauf, Kraft, Gegessen, Fahrt, Tanken), Routen, Lebensmitteln und Einkauf.
 - **Wischgesten:** `.item` mit `data-sr` (nach rechts, z. B. erledigt) und `data-sl` (nach links, löschen) plus `data-id` oder `data-v`; optional `data-srl`/`data-sll` als Beschriftung.
+- **Haushalt:** Putzaufgabe antippen = ändern/ersetzen inkl. Rhythmus und „Nächstes Mal fällig“, wischen → erledigt, ← löschen (mit Rückgängig). Wäsche: Position in der Rotation (1 = als Nächstes) und „Rhythmus ändern“ (`shWashEvery`, gilt für alle Waschgänge).
 - **Reiter:** Essen hat nur Ernährung und Kochplan. Vorrat ist Einkauf › Zuhause, Lebensmittel und Nährwerte liegen in den Einstellungen (`shFoods`).
 - **Heute** sortiert die Karten nach Tageszeit, Erledigtes rutscht nach unten. Sonntag und Montag erscheint der Wochenrückblick (`weekreview.last`).
 - In der Einkaufsliste bleibt der Bildschirm an (Wake Lock).

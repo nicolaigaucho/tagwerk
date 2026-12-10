@@ -1182,10 +1182,10 @@ function vHome() {
   if (S.sub.home === 'waesche') return vLaundry();
   const list = S.chores.filter(c => (c.kind || 'putz') === 'putz').sort((a,b) => dueIn(a) - dueIn(b));
   return `<div class="stack">
-    ${list.length ? `<section class="card"><div class="list">${list.map(c => { const d = dueIn(c); return `<div class="item" data-sr="chore-done" data-id="${c.id}"><button class="main" data-act="chore-edit" data-id="${c.id}"><div class="t">${esc(c.name)}</div><div class="s">${c.info ? esc(c.info)+' · ' : ''}alle ${c.every} Tage · ${c.last ? 'zuletzt '+fDate(c.last) : 'erstmals '+fDate(c.next || today())}</div></button>${duePill(d)}<button class="check ${d > 0 ? 'on' : ''}" data-act="chore-done" data-id="${c.id}" aria-label="${esc(c.name)} heute erledigt">${ICON.check}</button></div>`; }).join('')}</div></section>`
+    ${list.length ? `<section class="card"><div class="list">${list.map(c => { const d = dueIn(c); return `<div class="item" data-sr="chore-done" data-srl="Erledigt" data-sl="chore-del" data-sll="Löschen" data-id="${c.id}"><button class="main" data-act="chore-edit" data-id="${c.id}"><div class="t">${esc(c.name)}</div><div class="s">${c.info ? esc(c.info)+' · ' : ''}alle ${c.every} Tage · ${c.last ? 'zuletzt '+fDate(c.last) : 'erstmals '+fDate(c.next || today())}</div></button>${duePill(d)}<button class="check ${d > 0 ? 'on' : ''}" data-act="chore-done" data-id="${c.id}" aria-label="${esc(c.name)} heute erledigt">${ICON.check}</button></div>`; }).join('')}</div></section>`
     : empty('Noch kein Putzplan', 'Lege eine Aufgabe mit Rhythmus an.')}
     <button class="btn ghost wide" data-act="chore-new">Putzaufgabe hinzufügen</button>
-    <p class="muted small" style="margin:0">Haken setzen heißt: heute erledigt. Der nächste Termin rechnet sich danach neu.</p>
+    <p class="muted small" style="margin:0">Antippen: Aufgabe ändern oder ersetzen (Name, Raum, Rhythmus, nächster Termin). Wischen: → erledigt, ← löschen.</p>
   </div>`;
 }
 function vLaundry() {
@@ -1195,8 +1195,8 @@ function vLaundry() {
   return `<div class="stack">
     ${next ? `<section class="card"><div class="card-h"><span class="tag"><span class="ti" style="--m:var(--home)">${ICON.home}</span>Nächste Wäsche</span>${duePill(dueIn(next))}</div>
       <div class="hero"><div style="flex:1;min-width:0"><div class="big">${esc(next.name)}</div><div class="muted small">${esc(next.info || '')} · ${fDate(L.due[next.id])}</div></div><button class="btn acc" data-act="chore-done" data-id="${next.id}">Gewaschen</button></div></section>
-    <section class="card"><div class="card-h"><h2>Rotation · alle ${L.every} Tage</h2></div><div class="list">${seq.map((c, k) => `<div class="item"><span class="num-badge">${k+1}</span><button class="main" data-act="chore-edit" data-id="${c.id}"><div class="t">${esc(c.name)}</div><div class="s">${esc(c.info || '')}${c.last ? ' · zuletzt '+fDate(c.last) : ''}</div></button><span class="pill ${k === 0 ? 'acc' : ''}">${fDate(L.due[c.id])}</span><button class="btn sm ghost" data-act="chore-done" data-id="${c.id}">Heute</button></div>`).join('')}</div>
-      <p class="muted small" style="margin:10px 0 0">Wäschst du eine andere Sorte als geplant, tippe dort auf „Heute“. Die Reihenfolge danach passt sich automatisch an.</p></section>`
+    <section class="card"><div class="card-h"><h2>Rotation · alle ${L.every} Tage</h2><button class="link" data-act="wash-every">Rhythmus ändern</button></div><div class="list">${seq.map((c, k) => `<div class="item" data-sl="chore-del" data-sll="Löschen" data-id="${c.id}"><span class="num-badge">${k+1}</span><button class="main" data-act="chore-edit" data-id="${c.id}"><div class="t">${esc(c.name)}</div><div class="s">${esc(c.info || '')}${c.last ? ' · zuletzt '+fDate(c.last) : ''}</div></button><span class="pill ${k === 0 ? 'acc' : ''}">${fDate(L.due[c.id])}</span><button class="btn sm ghost" data-act="chore-done" data-id="${c.id}">Heute</button></div>`).join('')}</div>
+      <p class="muted small" style="margin:10px 0 0">Wäschst du eine andere Sorte als geplant, tippe dort auf „Heute“. Die Reihenfolge danach passt sich automatisch an. Antippen: ändern, ersetzen oder Position verschieben.</p></section>`
     : empty('Noch keine Wäsche-Rotation', 'Lege Waschgänge an, sie wechseln sich dann automatisch ab.')}
     ${extra.length ? `<section class="card"><div class="card-h"><h2>Bei Bedarf</h2></div><div class="list">${extra.map(c => `<div class="item"><button class="main" data-act="chore-edit" data-id="${c.id}"><div class="t">${esc(c.name)}</div><div class="s">${esc(c.info || '')}${c.last ? ' · zuletzt '+fDate(c.last) : ''}</div></button><button class="btn sm ghost" data-act="chore-done" data-id="${c.id}">Heute gewaschen</button></div>`).join('')}</div></section>` : ''}
     <button class="btn ghost wide" data-act="chore-new">Waschgang hinzufügen</button>
@@ -1519,18 +1519,37 @@ function shRun(r) {
 
 /* chores */
 function shChore(c) {
-  const kind = c?.kind || S.sub.home, w = kind === 'waesche';
-  sheet(c ? 'Bearbeiten' : (w ? 'Waschgang' : 'Putzaufgabe'), `
+  const kind = c?.kind || S.sub.home, w = kind === 'waesche', L = laundry();
+  const inRot = c && w && c.every > 0, rotIds = L.rot.map((_, k) => L.rot[((L.si || 0) + k) % L.rot.length].id), pos = inRot ? rotIds.indexOf(c.id) : -1; // Reihenfolge wie angezeigt, 1 = als Nächstes
+  const whenOpts = [...(c ? [['keep', 'wie bisher']] : []), ['0', 'heute'], ['1', 'morgen'], ['3', 'in 3 Tagen'], ['7', 'in 1 Woche']];
+  sheet(c ? 'Ändern oder ersetzen' : (w ? 'Neuer Waschgang' : 'Neue Putzaufgabe'), `
     ${inp('name', w ? 'Wäsche' : 'Aufgabe', c?.name || '', {ph: w ? 'z. B. Handtücher' : 'z. B. Bad putzen'})}
     ${inp('info', w ? 'Temperatur oder Programm' : 'Raum', c?.info || '', {ph: w ? 'z. B. 60 °C' : 'z. B. Bad'})}
-    ${w ? fld('Art', picks('mode', [['rot','In der Rotation'],['bedarf','Bei Bedarf']], c ? (c.every > 0 ? 'rot' : 'bedarf') : 'rot')) : stepper('every', 'Rhythmus', c ? c.every : 7, {steps:[1, 7], unit:'Tage', min:1})}`,
+    ${w ? fld('Art', picks('mode', [['rot','In der Rotation'],['bedarf','Bei Bedarf']], c ? (c.every > 0 ? 'rot' : 'bedarf') : 'rot'))
+        + (inRot && rotIds.length > 1 && !(c.last && pos === rotIds.length - 1) ? fld('Position in der Rotation', picks('pos', rotIds.map((_, i) => [String(i), String(i + 1)]), String(pos))) : '')
+      : stepper('every', 'Rhythmus', c ? c.every : 7, {steps:[1, 7], unit:'Tage', min:1}) + fld(c ? 'Nächstes Mal fällig' : 'Erstes Mal fällig', picks('when', whenOpts, c ? 'keep' : '0'))}
+    ${c ? '<p class="muted small" style="margin:0">Ersetzen: Einfach Name und Angaben überschreiben. Der Platz im Plan bleibt erhalten.</p>' : ''}`,
   {mod:'home', onSubmit: f => {
     if (!f.name.trim()) { toast('Bitte einen Namen eintragen.'); return false; }
     let data = {kind, name: f.name.trim(), info: f.info.trim()};
-    if (w) { const rot = laundry(); data.every = f.mode === 'bedarf' ? 0 : (rot.every || 7); if (!c && data.every) data.order = Math.max(0, ...rot.rot.map(x => x.order || 0)) + 1; }
-    else data.every = Math.max(1, Math.round(num(f.every)));
-    c ? updItem('chores', c.id, data) : addItem('chores', {...data, last:'', next: today(), hist: []});
+    if (w) {
+      data.every = f.mode === 'bedarf' ? 0 : (L.every || 7);
+      if (data.every && !inRot) data.order = Math.max(0, ...L.rot.map(x => x.order || 0)) + 1;
+      if (inRot && f.pos != null && String(f.pos) !== String(pos)) {
+        const ids = rotIds.filter(id => id !== c.id); ids.splice(num(f.pos), 0, c.id);
+        ids.forEach((id, i) => { if (id !== c.id) updItem('chores', id, {order: i}); }); data.order = ids.indexOf(c.id);
+      }
+    } else {
+      data.every = Math.max(1, Math.round(num(f.every)));
+      if (f.when && f.when !== 'keep') { data.next = addDays(today(), num(f.when)); data.last = ''; }
+    }
+    c ? updItem('chores', c.id, data) : addItem('chores', {last:'', next: today(), hist: [], ...data});
   }, onDelete: c && (() => delItem('chores', c.id))});
+}
+function shWashEvery() {
+  const L = laundry(); if (!L.rot.length) return;
+  sheet('Rhythmus der Wäsche', `${stepper('every', 'Alle', L.every || 7, {steps:[1], unit:'Tage', min:1})}<p class="muted small" style="margin:0">Gilt für alle Waschgänge in der Rotation.</p>`,
+  {mod:'home', onSubmit: f => { const e = Math.max(1, Math.round(num(f.every))); L.rot.forEach(c => updItem('chores', c.id, {every: e})); toast(`Wäsche jetzt alle ${e} Tage`); }});
 }
 
 /* food */
@@ -2007,7 +2026,7 @@ const ACT = {
   'ex-del': v => { const snap = liftSnapshot(); snap.rows.splice(Number(v), 1); shLift(liftDraft.l, {title: liftDraft.title, date: snap.date, rows: snap.rows}); },
   'ex-add': () => { const name = $('#ex-new').value.trim(); if (!name) return; const snap = liftSnapshot(); snap.rows.push({name, sets:3, reps:10, kg:0}); shLift(liftDraft.l, {title: liftDraft.title, date: snap.date, rows: snap.rows}); },
   'run-new': () => shRun(), 'run-edit': (v, el) => shRun(find('runs', el.dataset.id)),
-  'chore-new': () => shChore(), 'chore-edit': (v, el) => shChore(find('chores', el.dataset.id)),
+  'chore-new': () => shChore(), 'wash-every': () => shWashEvery(), 'chore-del': (v, el) => delUndo('chores', el.dataset.id), 'chore-edit': (v, el) => shChore(find('chores', el.dataset.id)),
   'chore-done': (v, el) => { const c = find('chores', el.dataset.id); if (c) choreDone(c); },
   quick: () => shQuick(),
   photo: () => { closeSheet(); pickPhoto(); },
