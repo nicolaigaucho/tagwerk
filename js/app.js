@@ -317,7 +317,7 @@ function statusNote() {
   if (S.status === 'loading') return `<p class="note" style="margin-bottom:14px">Lade deine Daten …</p>`;
   return '';
 }
-const card = (mod, label, body, go) => `<section class="card"><div class="card-h"><span class="tag"><span class="ti" style="--m:var(--${mod})">${ICON[mod]}</span>${label}</span>${go ? `<button class="link" data-act="go" data-v="${go}">Öffnen</button>` : ''}</div>${body}</section>`;
+const card = (mod, label, body, go) => `<section class="card m-${mod}" style="--m:var(--${mod})"><div class="card-h"><span class="tag"><span class="ti" style="--m:var(--${mod})">${ICON[mod]}</span>${label}</span>${go ? `<button class="link" data-act="go" data-v="${go}">Öffnen</button>` : ''}</div>${body}</section>`;
 const ring = (label, val, goal, col) => { const r = 24, C = 2*Math.PI*r, pct = goal > 0 ? Math.min(1, val/goal) : 0; return `<div class="ring"><svg viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="${r}" fill="none" stroke-width="7" style="stroke:var(--soft)"/><circle cx="29" cy="29" r="${r}" fill="none" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}" style="stroke:var(${col})"/></svg><div style="min-width:0"><div class="rv">${fmt(val)}</div><div class="rk">${label}</div><div class="rk">Ziel ${fmt(goal)}</div></div></div>`; };
 const empty = (title, text, btn) => `<div class="empty"><b>${title}</b><span class="small">${text}</span>${btn || ''}</div>`;
 const meter = (label, val, goal, unit) => { const pct = goal > 0 ? Math.min(100, val/goal*100) : 0; return `<div class="meter"><div class="l"><span>${label}</span><span>${fmt(val)} / ${fmt(goal)} ${unit}</span></div><div class="bar ${val > goal*1.05 ? 'over':''}"><span style="width:${pct}%"></span></div></div>`; };
@@ -641,7 +641,7 @@ function gChart(o) {
         const p = gPath(sg.map(q => [q[0], q[1]]));
         if (ly.area && sg.length > 1) g += `<path d="${p}L${sg[sg.length - 1][0].toFixed(1)},${(H - B).toFixed(1)}L${sg[0][0].toFixed(1)},${(H - B).toFixed(1)}Z" fill="url(#gg${gGrad})"/>`;
         g += `<path d="${p}" fill="none" stroke="${ly.color}" stroke-width="${ly.width || 2.2}" stroke-linecap="round" stroke-linejoin="round" ${ly.dash ? `stroke-dasharray="${ly.dash}"` : ''} opacity="${ly.op || 1}"/>`;
-        if (ly.dots) sg.forEach(q => { if (typeof ly.dots === 'function' && !ly.dots(q[2])) return; g += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${ly.r || 3}" fill="${ly.dotColor ? ly.dotColor(q[2]) : ly.color}" stroke="#0e1218" stroke-width="1.2"/>`; });
+        if (ly.dots) sg.forEach(q => { if (typeof ly.dots === 'function' && !ly.dots(q[2])) return; g += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${ly.r || 3}" fill="${ly.dotColor ? ly.dotColor(q[2]) : ly.color}" style="stroke:var(--dotline,#0e1218)" stroke-width="1.2"/>`; });
       });
     }
   });
