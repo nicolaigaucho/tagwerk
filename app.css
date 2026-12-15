@@ -601,3 +601,75 @@ nav.tabs button[aria-current="page"]{color:#f4f5f7}
 .ghero{background:linear-gradient(160deg,rgba(185,168,240,.16),rgba(134,203,217,.08));}
 .ghero h2{font-size:24px;font-weight:600}
 .gbig,.gtile .v,.stat .v,.gring .big{font-weight:600;letter-spacing:-.03em}
+
+/* ===== Stil „Sonnig“ (seit v26): hell, warm, klare Farbe je Bereich ===== */
+/* gemeinsame Basis für helle Varianten */
+:root{color-scheme:light;--dotline:#fff}
+html,body{background:var(--bg)}
+body{background:var(--bgimg,var(--bg));background-attachment:scroll;color:var(--fg)}
+h1{color:var(--fg);background:none}
+.card,.empty,.stat,.addbar{background:#fff;border:0;box-shadow:0 1px 2px rgba(30,30,60,.04),0 8px 24px rgba(30,30,60,.06);-webkit-backdrop-filter:none;backdrop-filter:none}
+.card .stat{background:var(--raise2);box-shadow:none}
+.item{border-bottom:1px solid var(--line)}
+.seg{background:rgba(30,30,60,.06)}
+.seg button{color:var(--muted)}
+.iconbtn{background:#fff;color:var(--fg);box-shadow:0 2px 8px rgba(30,30,60,.08)}
+nav.tabs .in{background:rgba(255,255,255,.92);border-top:1px solid var(--line)}
+nav.tabs button{color:#9a9aa8}
+nav.tabs button[aria-current="page"]{color:var(--c)}
+.sheet{background:var(--bg)}
+.sheet::before{background:#d5d5dd}
+.sheet .iconbtn{background:rgba(30,30,60,.06);color:var(--muted)}
+input,select,textarea,.sheet input,.sheet select,.sheet textarea{background:#fff;color:var(--fg);border:1px solid var(--line)}
+.qtile,.pk,.stp,.exc,.ms button,.sheet .qc,.qc,.chip{background:#fff;color:var(--fg);box-shadow:0 1px 3px rgba(30,30,60,.06)}
+.pk[aria-pressed="true"]{background:var(--accent);color:#fff}
+.toast{background:#22232b;color:#fff}
+.overlay{background:rgba(20,20,40,.35)}
+.daylabel{background:var(--raise2);color:var(--fg)}
+.today .daylabel{background:var(--accent);color:#fff}
+.pill{background:var(--raise2);color:var(--muted)}
+.pill.solid{background:var(--accent);color:#fff}
+.btn.ghost{background:color-mix(in srgb,var(--accent) 12%,#fff);color:var(--accent)}
+.ring{background:var(--raise2)}
+.bar{background:var(--raise2)}
+.check{border-color:#c9c9d3}
+.ggrid{stroke:rgba(30,30,60,.08)}
+.gref{stroke:rgba(30,30,60,.35)}
+.gref-l{fill:var(--muted)}
+.gcol:hover{fill:rgba(30,30,60,.04)}
+.gtip{background:#fff;color:var(--fg);border:1px solid var(--line);box-shadow:0 12px 30px rgba(30,30,60,.15)}
+.gday{background:var(--raise2)}
+.gday.g-run{background:color-mix(in srgb,var(--g-run) 18%,#fff)}
+.gday.g-str{background:color-mix(in srgb,var(--g-str) 18%,#fff)}
+.gday.g-oth{background:color-mix(in srgb,var(--g-oth) 18%,#fff)}
+.gday.g-run.g-str{background:linear-gradient(160deg,color-mix(in srgb,var(--g-run) 18%,#fff),color-mix(in srgb,var(--g-str) 18%,#fff))}
+.gday.gtoday{border-color:var(--accent)}
+.gchip{color:#fff}
+.gzone{background:var(--raise2)}
+.gphbar,.gbbar{background:var(--raise2)}
+.gload{background:linear-gradient(90deg,var(--raise2),#fff,var(--raise2));background-size:200% 100%}
+.item.gp-today{background:color-mix(in srgb,var(--train) 8%,#fff)}
+.item.gp-today::before,.item.gp-today .daylabel{color:#fff}
+.review{background:#fff}
+.note{background:var(--raise2);color:var(--muted);border:0}
+.fab{color:#fff}
+#auth{background:var(--bg)!important;color:var(--fg)!important}
+/* A: Sonnig */
+:root{--bg:#fbf7f1;--fg:#23232e;--muted:#7a7685;--line:#efe9e1;--soft:#f3ede5;--raise:#fff;--raise2:#f7f2eb;--cardline:transparent;
+--today:#ff7a59;--train:#ff8a3d;--shop:#22b573;--home:#7b6cf6;--food:#10a5c6;--car:#8a8a99;--danger:#ef4b4b;--onacc:#fff;--g-run:#ff8a3d;--g-str:#7b6cf6;--g-oth:#10a5c6}
+.eyebrow{color:var(--today);font-weight:700}
+h2{color:var(--fg)}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--fg);box-shadow:0 2px 8px rgba(30,30,60,.1)}
+.btn,.btn.acc{background:var(--accent);color:#fff;border-radius:999px}
+.link{color:var(--accent)!important}
+.ti{background:color-mix(in srgb,var(--m) 16%,#fff);color:var(--m);border-radius:12px}
+.fab{background:var(--today);box-shadow:0 10px 24px color-mix(in srgb,var(--today) 40%,transparent)}
+.ghero{background:linear-gradient(135deg,#fff1e6,#ffe9f0)}
+.card.m-train,.card.m-food,.card.m-home,.card.m-shop{border-left:4px solid var(--m)}
+/* klare Bereichsfarben: Fitness Rot, Essen Grün, Haushalt Blau, Einkauf Gelb, Heute Koralle */
+:root{--today:#ff6b4a;--train:#e8453c;--food:#2fa84f;--home:#2f7cf6;--shop:#f2a100;--g-run:#e8453c;--g-str:#7048e8;--g-oth:#15aabf}
+.card.m-train,.card.m-food,.card.m-home,.card.m-shop{border-left:5px solid var(--m)}
+.card-h .tag{color:var(--fg);font-weight:600}
+.ti{background:var(--m);color:#fff}
+.gbbar i{background:linear-gradient(90deg,#339af0,#2fa84f)}
+.gringarc{}

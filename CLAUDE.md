@@ -7,7 +7,7 @@ Sprache der App und der Antworten: **Deutsch**. In Texten keine Gedankenstriche 
 | Datei | Zweck |
 |---|---|
 | `index.html` | Seitenrahmen, Login-Maske, Meta-Tags für Home-Bildschirm |
-| `app.css` | Komplettes Design. Ältere helle Regeln oben, darunter überschreibende Blöcke; maßgeblich ist der letzte Block „Stil wie Calm, dunkler“ (seit v23, Nutzerwunsch: ruhig, keine Neon- oder Leuchteffekte) |
+| `app.css` | Komplettes Design. Ältere helle Regeln oben, darunter überschreibende Blöcke; maßgeblich ist der letzte Block „Stil Sonnig“ (seit v26: hell, warm, schlicht, klare Bereichsfarben Fitness Rot, Essen Grün, Haushalt Blau, Einkauf Gelb, Heute Koralle; keine Neon- oder Leuchteffekte) |
 | `js/app.js` | Gesamte App-Logik und Ansichten (Vanilla JS, Rendern per Template-Strings, Aktionen über `data-act`) |
 | `js/store.js` | Datenschicht: Supabase, Offline-Cache, Push-Anmeldung, Import. Stellt `window.claude.use('db'|'user'|'downloads')` bereit, damit `app.js` unverändert aus der früheren claude.ai-Version läuft |
 | `js/supabase.js` | Supabase-Client 2.45.4 (UMD, eingecheckt, nicht anfassen) |
