@@ -27,9 +27,28 @@ async function garminToken(key: string): Promise<string> {
   if (cached && cached.key === key && cached.exp - now > 3600) return cached.token;
   const r = await fetch(GARMIN + TOKEN_PATH, { method: "POST", headers: { Accept: "*/*", Authorization: `ApiKey ${key}` } });
   const text = (await r.text()).trim();
+  if (r.status === 500 && !text) throw Object.assign(new Error("Garmin gibt Supabase-Servern seit Dezember keinen Token mehr (HTTP 500). Der tägliche Abruf um 9 Uhr läuft deshalb über GitHub und hinterlegt den Token für den Tag."), { code: "garmin_blocked" });
   if (!r.ok) throw Object.assign(new Error(`Token HTTP ${r.status}: ${text.slice(0, 200)}`), { code: r.status === 401 || r.status === 403 ? "garmin_key" : "garmin" });
   cached = { key, token: text, exp: jwtExp(text) || now + 3600 };
   return text;
+}
+// Garmin sperrt Token-Abrufe aus Rechenzentren (Supabase, AWS). GitHub-Server bekommen ihn noch:
+// Die Action garmin.yml holt ihn täglich und schickt ihn mit. Er wird im Dokument garmintoken gemerkt (24 h gültig).
+const sha256 = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))).map((b) => b.toString(16).padStart(2, "0")).join("");
+// deno-lint-ignore no-explicit-any
+async function tokenFor(sb: any, uid: string, key: string, given?: string): Promise<string> {
+  const now = Date.now() / 1000;
+  if (given && given.split(".").length === 3) {
+    const exp = jwtExp(given) || now + 20 * 3600;
+    cached = { key, token: given, exp };
+    await sb.from("docs").upsert({ user_id: uid, path: "garmintoken", data: { token: given, exp, at: new Date().toISOString() }, updated_at: new Date().toISOString() });
+    return given;
+  }
+  if (cached && cached.key === key && cached.exp - now > 120) return cached.token;
+  const { data } = await sb.from("docs").select("data").eq("user_id", uid).eq("path", "garmintoken").maybeSingle();
+  const st = (data as { data?: { token?: string; exp?: number } } | null)?.data;
+  if (st?.token && Number(st.exp) - now > 120) { cached = { key, token: st.token, exp: Number(st.exp) }; return st.token; }
+  return await garminToken(key);
 }
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -109,27 +128,42 @@ Deno.serve(async (req) => {
   const key = (Deno.env.get("GARMIN_API_KEY") || "").trim();
   if (!key) return json({ error: "no_key", detail: "Der Garmin-Schlüssel ist noch nicht hinterlegt." });
 
-  // Als angemeldeter Nutzer arbeiten (RLS schützt die Daten)
-  const auth = req.headers.get("Authorization") || "";
-  const apikey = req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "";
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, apikey, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
-  const { data: u, error: ue } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
-  if (ue || !u?.user) return json({ error: "auth", detail: "Nicht angemeldet." });
-  const uid = u.user.id;
-  // Der Garmin-Schlüssel gehört dem Hauptkonto: weitere Konten dürfen ihn nicht nutzen
-  if (!(u.user.created_at && u.user.created_at < "2026-11-24T00:00:00Z")) return json({ error: "not_owner", detail: "Garmin ist nur für das Hauptkonto eingerichtet." });
-
-  let body: { days?: number; dash?: boolean } = {};
+  let body: { days?: number; dash?: boolean; cron?: boolean; garminToken?: string } = {};
   try { body = await req.json(); } catch { /* leer ist ok */ }
   const days = Math.min(365, Math.max(1, Number(body.days) || 60));
+  // deno-lint-ignore no-explicit-any
+  let sb: any, uid: string;
+  const cronSig = req.headers.get("x-tagwerk-cron") || "";
+  if (cronSig) {
+    // Täglicher Abruf aus der GitHub Action: Signatur aus dem Garmin-Schlüssel, Daten des Hauptkontos
+    if (cronSig !== await sha256("tagwerk-cron:" + key)) return json({ error: "auth", detail: "Falsche Signatur." }, 401);
+    sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const { data: ul, error: le } = await sb.auth.admin.listUsers({ perPage: 1000 });
+    if (le) return json({ error: "auth", detail: le.message }, 500);
+    // deno-lint-ignore no-explicit-any
+    const owner = (ul?.users || []).filter((x: any) => x.created_at && x.created_at < "2026-11-24T00:00:00Z").sort((a: any, b: any) => a.created_at.localeCompare(b.created_at))[0];
+    if (!owner) return json({ error: "auth", detail: "Kein Hauptkonto gefunden." }, 500);
+    uid = owner.id; body.dash = true;
+  } else {
+    // Als angemeldeter Nutzer arbeiten (RLS schützt die Daten)
+    const auth = req.headers.get("Authorization") || "";
+    const apikey = req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "";
+    sb = createClient(Deno.env.get("SUPABASE_URL")!, apikey, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+    const { data: u, error: ue } = await sb.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
+    if (ue || !u?.user) return json({ error: "auth", detail: "Nicht angemeldet." });
+    uid = u.user.id;
+    // Der Garmin-Schlüssel gehört dem Hauptkonto: weitere Konten dürfen ihn nicht nutzen
+    if (!(u.user.created_at && u.user.created_at < "2026-11-24T00:00:00Z")) return json({ error: "not_owner", detail: "Garmin ist nur für das Hauptkonto eingerichtet." });
+    delete body.garminToken;
+  }
 
   try {
-    const token = await garminToken(key);
+    const token = await tokenFor(sb, uid, key, body.garminToken);
     const end = new Date(), start = new Date(Date.now() - days * 864e5);
     const url = `${GARMIN}/activitylist-service/activities/search/activities?start=0&limit=100&startDate=${iso(start)}&endDate=${iso(end)}`;
     const r = await fetch(url, { headers: { Accept: "application/json", Authorization: `Bearer ${token}` } });
     const raw = await r.text();
-    if (r.status === 401) { cached = null; return json({ error: "garmin_key", detail: `Garmin lehnt den Zugang ab (401). ${raw.slice(0, 150)}` }); }
+    if (r.status === 401) { cached = null; await sb.from("docs").delete().eq("user_id", uid).eq("path", "garmintoken"); return json({ error: "garmin_key", detail: `Garmin lehnt den Zugang ab (401). ${raw.slice(0, 150)}` }); }
     if (!r.ok) return json({ error: "garmin", detail: `Garmin HTTP ${r.status}: ${raw.slice(0, 200)}` });
     let list: Record<string, unknown>[] = [];
     try { const j = JSON.parse(raw); list = Array.isArray(j) ? j : (j.activityList || j.activities || []); } catch { return json({ error: "garmin", detail: "Antwort von Garmin nicht lesbar: " + raw.slice(0, 150) }); }
@@ -185,7 +219,7 @@ Deno.serve(async (req) => {
         dashInfo = { dash: dash.at, dashErrors: Object.keys(dash.errors || {}) };
       }
     } catch (e) { dashInfo = { dashError: String((e as Error).message || e).slice(0, 200) }; }
-    const status = { ...dashInfo, last: new Date().toISOString(), added, replaced, found: runs.length, total: list.length, keys: list[0] ? Object.keys(list[0]).slice(0, 40) : [] };
+    const status = { ...dashInfo, ...(cronSig ? { cron: new Date().toISOString() } : {}), last: new Date().toISOString(), added, replaced, found: runs.length, total: list.length, keys: list[0] ? Object.keys(list[0]).slice(0, 40) : [] };
     await sb.from("docs").upsert({ user_id: uid, path: "garminsync", data: status, updated_at: new Date().toISOString() });
     return json({ ok: true, ...status });
   } catch (e) {

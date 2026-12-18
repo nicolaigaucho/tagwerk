@@ -1,0 +1,45 @@
+name: Garmin-Abruf
+# Holt jeden Morgen um 9:00 Uhr (Berlin) die Garmin-Daten in Tagwerk.
+# Garmin gibt Supabase-Servern seit Dezember 2026 keinen Token mehr (HTTP 500),
+# GitHub-Servern aber schon. Deshalb holt diese Action den Token und schickt ihn an garmin-sync.
+on:
+  schedule:
+    - cron: '55 6 * * *'   # 08:55 Berlin im Sommer
+    - cron: '55 7 * * *'   # 08:55 Berlin im Winter
+  workflow_dispatch:
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Auf 9:00 Uhr Berlin warten
+        if: github.event_name == 'schedule'
+        env:
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          OFF=$(TZ=Europe/Berlin date +%z)
+          if [ "$OFF" = "+0200" ]; then WANT='55 6 * * *'; else WANT='55 7 * * *'; fi
+          [ "$SCHED" = "$WANT" ] || { echo "Falscher Zeitplan für die aktuelle Zeitzone, nichts zu tun."; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; }
+          NOW=$(date +%s); NINE=$(TZ=Europe/Berlin date -d 'today 09:00' +%s)
+          [ "$NINE" -gt "$NOW" ] && { echo "Warte $((NINE-NOW)) s bis 9:00 Uhr"; sleep $((NINE-NOW)); }
+          true
+      - name: Token holen und Daten abrufen
+        if: env.SKIP != '1'
+        env:
+          GARMIN_API_KEY: ${{ secrets.GARMIN_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: |
+          KEY="$(printf %s "$GARMIN_API_KEY" | tr -d '[:space:]')"
+          URL="$(printf %s "$SUPABASE_URL" | tr -d '[:space:]' | sed -e 's#/rest/v1/*$##' -e 's#/$##')"
+          [ -n "$KEY" ] && [ -n "$URL" ] || { echo "::error::Secret GARMIN_API_KEY oder SUPABASE_URL fehlt"; exit 1; }
+          CODE=$(curl -s -o /tmp/tok -w '%{http_code}' -X POST -H 'Accept: */*' -H "Authorization: ApiKey $KEY" \
+            https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token || true)
+          [ "$CODE" = "200" ] || { echo "::error::Garmin-Token: HTTP $CODE $(head -c 200 /tmp/tok)"; exit 1; }
+          echo "::add-mask::$(cat /tmp/tok)"
+          SIG=$(printf %s "tagwerk-cron:$KEY" | sha256sum | cut -d' ' -f1)
+          jq -n --rawfile t /tmp/tok '{cron:true, dash:true, days:60, garminToken:($t|gsub("\\s";""))}' > /tmp/body.json
+          curl -s -o /tmp/res -w '%{http_code}\n' -X POST "$URL/functions/v1/garmin-sync" \
+            -H 'Content-Type: application/json' -H "x-tagwerk-cron: $SIG" --data @/tmp/body.json > /tmp/code
+          rm -f /tmp/tok /tmp/body.json
+          echo "Antwort HTTP $(cat /tmp/code)"; jq -c 'del(.keys)' /tmp/res || head -c 400 /tmp/res
+          jq -e '.ok == true' /tmp/res > /dev/null || { echo "::error::garmin-sync meldet einen Fehler"; exit 1; }

@@ -29,4 +29,4 @@ jobs:
       - name: Funktionen veröffentlichen
         run: |
           npx --yes supabase@latest functions deploy food-photo --yes --project-ref "$PROJECT_REF" --use-api
-          npx --yes supabase@latest functions deploy garmin-sync --yes --project-ref "$PROJECT_REF" --use-api
+          npx --yes supabase@latest functions deploy garmin-sync --yes --project-ref "$PROJECT_REF" --use-api --no-verify-jwt
